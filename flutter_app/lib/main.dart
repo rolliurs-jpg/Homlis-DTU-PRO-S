@@ -134,6 +134,28 @@ class SolarClient {
   }
 }
 
+bool shouldFetchBattery({required bool hasData, required DateTime? updatedAt, required DateTime now, required bool silent, required bool preferCache}) {
+  final age = updatedAt == null ? null : now.difference(updatedAt).inSeconds;
+  final fresh = hasData && age != null && age >= 0 && age < 60;
+  return !(fresh && (silent || preferCache));
+}
+
+typedef FetchOutcome = ({Json? data, Object? error});
+Future<FetchOutcome> _settle(Future<Json> future) async {
+  try { return (data: await future, error: null); }
+  catch (error) { return (data: null, error: error); }
+}
+
+/// Starts both requests immediately and captures failures independently.
+({Future<FetchOutcome> live, Future<FetchOutcome> details}) startDashboardRequests(
+  SolarClient client, {String? endpoint, Duration timeout = const Duration(seconds: 25), Json? cached}) {
+  final live = _settle(client.get('api/status'));
+  final details = endpoint == null
+      ? Future<FetchOutcome>.value((data: cached, error: null))
+      : _settle(client.get(endpoint, timeout: timeout));
+  return (live: live, details: details);
+}
+
 class Dashboard extends StatefulWidget {
   const Dashboard({super.key});
   @override State<Dashboard> createState() => _DashboardState();
@@ -152,6 +174,7 @@ class _DashboardState extends State<Dashboard> {
   bool chartLoading = false;
   List? chartHistory;
   Json? status, report, battery, settings;
+  final Map<String, Json> reportCache = {};
   DateTime? settingsUpdated, batteryUpdated;
   Timer? timer;
 
@@ -175,11 +198,11 @@ class _DashboardState extends State<Dashboard> {
     if (uri == null) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Adresse invalide. Utilisez une adresse locale ou Tailscale, ou une adresse HTTPS.'))); return; }
     final prefs = await SharedPreferences.getInstance(); await prefs.setString('dashboard_url', uri.toString());
     if (!mounted) return;
-    setState(() { address = uri; demo = false; status = null; statusReachable = false; report = null; battery = null; batteryUpdated = null; settings = null; chartPeriod = 'today'; chartHistory = null; chartError = null; });
+    setState(() { address = uri; demo = false; status = null; statusReachable = false; report = null; reportCache.clear(); battery = null; batteryUpdated = null; settings = null; settingsUpdated = null; chartPeriod = 'today'; chartHistory = null; chartError = null; });
     refresh();
   }
 
-  Future<void> refresh({bool silent = false}) async {
+  Future<void> refresh({bool silent = false, bool preferCache = false}) async {
     if (silent && (loading || requesting)) return;
     if (demo) { ++generation; requesting = false; setState(() { status = demoStatus(); statusReachable = true; report = demoReport(); battery = demoBattery(); settings = demoSettings(); settingsUpdated = DateTime.now(); error = null; loading = false; }); return; }
     if (address == null) return;
@@ -187,32 +210,37 @@ class _DashboardState extends State<Dashboard> {
     requesting = true;
     if (!silent) setState(() { loading = true; error = null; });
     final client = SolarClient(address!);
+    String? endpoint;
+    var fetchedBattery = false;
+    if (page == 1) endpoint = 'api/report?period=$selectedPeriod';
+    if (page == 2) endpoint = 'api/report?period=month';
+    if (page == 3) endpoint = 'api/report?period=year';
+    if (page == 4) {
+      if (shouldFetchBattery(hasData: battery != null, updatedAt: batteryUpdated, now: DateTime.now(), silent: silent, preferCache: preferCache)) { endpoint = 'api/battery-full'; fetchedBattery = true; }
+    }
+    if (page == 6) endpoint = 'api/settings';
+    final requests = startDashboardRequests(client, endpoint: endpoint, timeout: page == 4 ? const Duration(seconds:90) : const Duration(seconds:25), cached: page == 4 ? battery : null);
     try {
-      final live = await client.get('api/status');
+      final live = await requests.live;
       if (!mounted || ticket != generation) return;
-      setState(() { status = live; statusReachable = true; error = null; });
-      Json? other;
-      var fetchedBattery = false;
-      try {
-        if (page == 1) other = await client.get('api/report?period=$selectedPeriod');
-        if (page == 2) other = await client.get('api/report?period=month');
-        if (page == 3) other = await client.get('api/report?period=year');
-        if (page == 4) {
-          final refreshBattery = !silent || battery == null || batteryUpdated == null || DateTime.now().difference(batteryUpdated!).inSeconds >= 60;
-          if (refreshBattery) { other = await client.get('api/battery-full', timeout:const Duration(seconds:90)); fetchedBattery = true; }
-          else { other = battery; }
-        }
-        if (page == 6) other = await client.get('api/settings');
-      } catch (_) {
-        if (!mounted || ticket != generation) return;
-        setState(() { loading = false; error = page == 4 ? 'Mesures en direct reçues ; le bilan batterie est momentanément indisponible.${battery != null ? ' Les derniers cycles reçus restent affichés.' : ' Réessayez avec Actualiser.'}' : 'Mesures en direct reçues ; les données de cette page sont momentanément indisponibles.'; });
+      if (live.error != null || live.data == null) {
+        setState(() { loading = false; statusReachable = false; error = 'Connexion ou données indisponibles. Vérifiez le Wi-Fi ou Tailscale. Les anciennes valeurs restent affichées.'; });
         return;
       }
+      setState(() { status = live.data; statusReachable = true; error = null; });
+      final result = await requests.details;
       if (!mounted || ticket != generation) return;
-      setState(() { if (page >= 1 && page <= 3) report = other; if (page == 4) { battery = other; if (fetchedBattery) batteryUpdated = DateTime.now(); } if (page == 6) { settings = other; settingsUpdated = DateTime.now(); } loading = false; error = null; });
-    } catch (_) {
-      if (!mounted || ticket != generation) return;
-      setState(() { loading = false; statusReachable = false; error = 'Connexion ou données indisponibles. Vérifiez le Wi-Fi ou Tailscale. Les anciennes valeurs restent affichées.'; });
+      if (result.error != null) {
+        setState(() { loading = false; error = page == 4 ? 'Mesures en direct reçues ; le bilan batterie est momentanément indisponible.${battery != null ? ' Les derniers cycles reçus restent affichés.' : ' Réessayez avec Actualiser.'}' : 'Mesures en direct reçues ; les données de cette page sont momentanément indisponibles.${report != null || (page == 6 && settings != null) ? ' Les dernières données reçues restent affichées.' : ''}'; });
+        return;
+      }
+      final other = result.data;
+      setState(() {
+        if (page >= 1 && page <= 3) { report = other; if (other != null) reportCache[page == 1 ? selectedPeriod : page == 2 ? 'month' : 'year'] = other; }
+        if (page == 4) { battery = other; if (fetchedBattery) batteryUpdated = DateTime.now(); }
+        if (page == 6) { settings = other; settingsUpdated = DateTime.now(); }
+        loading = false; error = null;
+      });
     } finally { if (ticket == generation) requesting = false; }
   }
 
@@ -230,7 +258,7 @@ class _DashboardState extends State<Dashboard> {
     } finally { pollingLive = false; }
   }
 
-  void select(int index) { setState(() { selected = index; report = null; settings = null; }); refresh(); }
+  void select(int index) { setState(() { selected = index; report = index == 1 ? reportCache[period] : index == 2 ? reportCache['month'] : index == 3 ? reportCache['year'] : null; }); refresh(preferCache: true); }
   List get displayedChartHistory => chartPeriod == 'today'
       ? (status?['history'] is List ? status!['history'] as List : const [])
       : chartHistory ?? const [];
@@ -329,7 +357,8 @@ class _DashboardState extends State<Dashboard> {
     final d=report??{}, billing=d['billing'] is Map ? d['billing'] as Map : {}, from=dateAndTime(d['from_time']), to=dateAndTime(d['to_time']);
     final productionNote=d['production_complete'] == true ? 'Total des installations mesurées' : d['production_complete'] == false ? 'Production partielle ou source unique' : 'État de la production indisponible';
     return [
-      DropdownButton<String>(value:period,isExpanded:true,items:const [DropdownMenuItem(value:'today',child:Text('Aujourd’hui')),DropdownMenuItem(value:'yesterday',child:Text('Hier')),DropdownMenuItem(value:'week',child:Text('7 jours')),DropdownMenuItem(value:'month',child:Text('Ce mois')),DropdownMenuItem(value:'year',child:Text('Cette année'))],onChanged:(v){if(v!=null){setState((){period=v;report=null;});refresh();}}),
+      if (loading && report != null) info('Dernier bilan chargé · actualisation en cours…'),
+      DropdownButton<String>(value:period,isExpanded:true,items:const [DropdownMenuItem(value:'today',child:Text('Aujourd’hui')),DropdownMenuItem(value:'yesterday',child:Text('Hier')),DropdownMenuItem(value:'week',child:Text('7 jours')),DropdownMenuItem(value:'month',child:Text('Ce mois')),DropdownMenuItem(value:'year',child:Text('Cette année'))],onChanged:(v){if(v!=null){setState((){period=v;report=reportCache[v];});refresh(preferCache: true);}}),
       if(from != null && to != null) info('Du $from au $to'),
       box('Énergie',[
         row('Production solaire',number(d['production_kwh'],'kWh',decimals:2),color:green), info(productionNote),
