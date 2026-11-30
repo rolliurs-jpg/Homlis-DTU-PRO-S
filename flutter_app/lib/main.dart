@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'equipment.dart';
 import 'energy_chart.dart';
@@ -175,6 +176,8 @@ class _DashboardState extends State<Dashboard> {
   List? chartHistory;
   Json? status, report, battery, settings;
   final Map<String, Json> reportCache = {};
+  final ValueNotifier<double?> liveTemperature = ValueNotifier<double?>(null);
+  void updateTemperature(Json? data) { final value = data?['raspberry_temperature_c']; liveTemperature.value = value is num && value.isFinite ? value.toDouble() : null; }
   DateTime? settingsUpdated, batteryUpdated;
   Timer? timer;
 
@@ -189,7 +192,7 @@ class _DashboardState extends State<Dashboard> {
     }
     timer = Timer.periodic(const Duration(seconds: 15), (_) { if (!mounted || (address == null && !demo)) return; if (requesting && selected == 4 && !demo) { refreshLiveDuringBattery(); } else { refresh(silent: true); } });
   }
-  @override void dispose() { timer?.cancel(); super.dispose(); }
+  @override void dispose() { timer?.cancel(); liveTemperature.dispose(); super.dispose(); }
 
   Future<void> changeAddress() async {
     final result = await showDialog<String>(context: context, builder: (_) => AddressDialog(initialAddress: address?.toString() ?? ''));
@@ -198,13 +201,14 @@ class _DashboardState extends State<Dashboard> {
     if (uri == null) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Adresse invalide. Utilisez une adresse locale ou Tailscale, ou une adresse HTTPS.'))); return; }
     final prefs = await SharedPreferences.getInstance(); await prefs.setString('dashboard_url', uri.toString());
     if (!mounted) return;
+    updateTemperature(null);
     setState(() { address = uri; demo = false; status = null; statusReachable = false; report = null; reportCache.clear(); battery = null; batteryUpdated = null; settings = null; settingsUpdated = null; chartPeriod = 'today'; chartHistory = null; chartError = null; });
     refresh();
   }
 
   Future<void> refresh({bool silent = false, bool preferCache = false}) async {
     if (silent && (loading || requesting)) return;
-    if (demo) { ++generation; requesting = false; setState(() { status = demoStatus(); statusReachable = true; report = demoReport(); battery = demoBattery(); settings = demoSettings(); settingsUpdated = DateTime.now(); error = null; loading = false; }); return; }
+    if (demo) { ++generation; requesting = false; final demoData = demoStatus(); updateTemperature(demoData); setState(() { status = demoData; statusReachable = true; report = demoReport(); battery = demoBattery(); settings = demoSettings(); settingsUpdated = DateTime.now(); error = null; loading = false; }); return; }
     if (address == null) return;
     final ticket = ++generation, page = selected, selectedPeriod = period;
     requesting = true;
@@ -224,9 +228,11 @@ class _DashboardState extends State<Dashboard> {
       final live = await requests.live;
       if (!mounted || ticket != generation) return;
       if (live.error != null || live.data == null) {
+        updateTemperature(null);
         setState(() { loading = false; statusReachable = false; error = 'Connexion ou données indisponibles. Vérifiez le Wi-Fi ou Tailscale. Les anciennes valeurs restent affichées.'; });
         return;
       }
+      updateTemperature(live.data);
       setState(() { status = live.data; statusReachable = true; error = null; });
       final result = await requests.details;
       if (!mounted || ticket != generation) return;
@@ -251,9 +257,11 @@ class _DashboardState extends State<Dashboard> {
     try {
       final live = await SolarClient(base).get('api/status');
       if (!mounted || ticket != generation || selected != 4) return;
+      updateTemperature(live);
       setState(() { status = live; statusReachable = true; });
     } catch (_) {
       if (!mounted || ticket != generation || selected != 4) return;
+      updateTemperature(null);
       setState(() { statusReachable = false; });
     } finally { pollingLive = false; }
   }
@@ -300,6 +308,7 @@ class _DashboardState extends State<Dashboard> {
       return Row(children: [
       Expanded(child:Column(children: [
       if (demo) banner('Démonstration · données fictives', gold),
+      if (address != null || demo) TemperatureBar(temperature: liveTemperature),
       if (loading) const LinearProgressIndicator(),
       if (loading) banner('Chargement des données…', blue),
       if (error != null) banner(error!, gold),
@@ -320,7 +329,7 @@ class _DashboardState extends State<Dashboard> {
   Widget banner(String text, Color color) => Container(width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), color: color.withValues(alpha: .14), child: Text(text, style: TextStyle(color: color)));
   Widget welcome() => Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.solar_power, size: 64, color: gold), const SizedBox(height: 20), const Text('Connectez votre Raspberry ou découvrez l’application en mode démonstration.', textAlign: TextAlign.center), const SizedBox(height: 18), FilledButton(onPressed: changeAddress, child: const Text('Adresse du Raspberry')), TextButton(onPressed: () { setState(() => demo = true); refresh(); }, child: const Text('Essayer la démonstration'))])));
   Widget box(String title, List<Widget> children) => Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)), const SizedBox(height: 8), ...children])));
-  Widget row(String label, String value, {Color? color, Color? labelColor}) => Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Row(children: [Expanded(child: Text(label, style:TextStyle(color:labelColor))), const SizedBox(width: 8), Text(value, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: color))]));
+  Widget row(String label, String value, {Color? color, Color? labelColor}) => Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Row(children: [Expanded(child: Text(label, style:TextStyle(color:labelColor))), const SizedBox(width: 8), Flexible(child: Text(value, textAlign: TextAlign.end, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: color)))]));
   List<Widget> batteryFlowRows(Map c) {
     final charging=batteryFlowColor(c,'battery_ac_charge_w',DateTime.now(),connected:statusReachable), discharging=batteryFlowColor(c,'battery_ac_discharge_w',DateTime.now(),connected:statusReachable);
     return [row('Niveau',number(c['battery_soc_pct'],'%')),row('Charge',number(c['battery_ac_charge_w'],'W'),color:charging,labelColor:charging),row('Décharge',number(c['battery_ac_discharge_w'],'W'),color:discharging,labelColor:discharging)];
@@ -328,7 +337,6 @@ class _DashboardState extends State<Dashboard> {
   Widget info(String text) => Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: Text(text, style: TextStyle(color: Colors.blueGrey[200])));
   List<Widget> direct() { final c = current; return [
     info(freshness()),
-    Card(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), child: row('🌡 Température Raspberry Pi', number(status?['raspberry_temperature_c'], '°C', decimals: 1)))),
     if (c['surplus_simulation'] is Map) automationCard(c['surplus_simulation'] as Map),
     box('La maison en direct', [row('Production solaire', number(c['production_w'], 'W'), color: green), row('Maison', number(c['consumption_w'], 'W'), color: blue), row('Acheté au réseau', number(c['import_w'], 'W')), row('Envoyé au réseau', number(c['export_w'], 'W'), color: gold)]),
     if (c['battery_enabled'] == true) box('Batterie', batteryFlowRows(c)),
@@ -426,7 +434,7 @@ class _DashboardState extends State<Dashboard> {
     final devices = equipmentList(settings!, current, fresh: fresh, now: DateTime.now());
     const groups = ['Installation maison', 'Installation cabanon', 'Équipement commun'];
     Color statusColor(EquipmentHealth health) => switch (health) { EquipmentHealth.online => green, EquipmentHealth.offline => const Color(0xffff8797), EquipmentHealth.warning || EquipmentHealth.waiting => gold, EquipmentHealth.disabled => Colors.blueGrey };
-    return [info(fresh ? 'État actualisé automatiquement' : 'Les états ne sont pas à jour.'), for (final group in groups) box(group, [for (final device in devices.where((d) => d.group == group)) Padding(padding: const EdgeInsets.symmetric(vertical: 9), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(Icons.circle, size: 10, color: statusColor(device.health)), const SizedBox(width: 10), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(device.name, style: const TextStyle(fontWeight: FontWeight.w600)), if (device.detail.isNotEmpty) Text(device.detail, style: TextStyle(color: Colors.blueGrey[200], fontSize: 12)), Text(device.status, style: TextStyle(color: statusColor(device.health)))]))]))]), if (!demo && address != null) OutlinedButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => EquipmentSettingsPage(base: address!, initial: settings!))), child: const Text('Modifier les adresses IP et les réglages')), if (!demo && address != null) RebootCard(base: address!, passwordEnabled: settings!['settings_password_enabled'] == true), if (demo) info('Réglages indisponibles en démonstration.')];
+    return [info(fresh ? 'État actualisé automatiquement' : 'Les états ne sont pas à jour.'), for (final group in groups) box(group, [for (final device in devices.where((d) => d.group == group)) Padding(padding: const EdgeInsets.symmetric(vertical: 9), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(Icons.circle, size: 10, color: statusColor(device.health)), const SizedBox(width: 10), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(device.name, style: const TextStyle(fontWeight: FontWeight.w600)), if (device.detail.isNotEmpty) Text(device.detail, style: TextStyle(color: Colors.blueGrey[200], fontSize: 12)), Text(device.status, style: TextStyle(color: statusColor(device.health)))]))]))]), if (!demo && address != null) OutlinedButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => EquipmentSettingsPage(base: address!, initial: settings!, temperature: liveTemperature))), child: const Text('Modifier les adresses IP et les réglages')), if (!demo && address != null) RebootCard(base: address!, passwordEnabled: settings!['settings_password_enabled'] == true), if (demo) info('Réglages indisponibles en démonstration.')];
   }
 }
 
@@ -453,10 +461,23 @@ class _DtuWaitIndicatorState extends State<DtuWaitIndicator> {
   }
 }
 
+class TemperatureBar extends StatelessWidget {
+  const TemperatureBar({super.key, required this.temperature});
+  final ValueListenable<double?> temperature;
+  @override Widget build(BuildContext context) => ValueListenableBuilder<double?>(valueListenable: temperature, builder: (context, value, _) => Container(
+    key: const ValueKey('barre-temperature'),
+    width: double.infinity,
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+    decoration: const BoxDecoration(color: Color(0xff15283b), border: Border(bottom: BorderSide(color: Color(0xff30475f)))),
+    child: Row(children: [const Expanded(child: Text('🌡 Température Raspberry Pi', style: TextStyle(fontSize: 14))), const SizedBox(width: 8), Text(number(value, '°C', decimals: 1), style: const TextStyle(fontWeight: FontWeight.bold))]),
+  ));
+}
+
 class EquipmentSettingsPage extends StatefulWidget {
-  const EquipmentSettingsPage({super.key, required this.base, required this.initial});
+  const EquipmentSettingsPage({super.key, required this.base, required this.initial, required this.temperature});
   final Uri base;
   final Json initial;
+  final ValueListenable<double?> temperature;
   @override State<EquipmentSettingsPage> createState() => _EquipmentSettingsPageState();
 }
 class _EquipmentSettingsPageState extends State<EquipmentSettingsPage> {
@@ -489,13 +510,13 @@ class _EquipmentSettingsPageState extends State<EquipmentSettingsPage> {
     } catch(e) { if (mounted) { password.clear(); ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Enregistrement non confirmé : $e'))); } }
     finally { if (mounted) setState(() => saving = false); }
   }
-  @override Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('Réglages des équipements')), body: ListView(padding: const EdgeInsets.all(16), children: [
+  @override Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('Réglages des équipements')), body: Column(children: [TemperatureBar(temperature: widget.temperature), Expanded(child: ListView(padding: const EdgeInsets.all(16), children: [
     const Text('Les changements sont appliqués après redémarrage du service Raspberry.'),
     for (final key in names.keys) Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [CheckboxListTile(contentPadding: EdgeInsets.zero, title: Text(names[key]!), value: enabled[key], onChanged: saving ? null : (v) => setState(() => enabled[key] = v == true)), TextField(controller: hosts[key], enabled: !saving, decoration: const InputDecoration(labelText: 'Adresse IP ou nom réseau'), autocorrect: false)]))),
     if (widget.initial['settings_password_enabled'] == true) TextField(controller: password, obscureText: true, enabled: !saving, decoration: const InputDecoration(labelText: 'Mot de passe des réglages')),
     const SizedBox(height: 12), FilledButton(onPressed: saving ? null : save, child: Text(saving ? 'Enregistrement…' : 'Enregistrer les réglages')),
     RebootCard(base: widget.base, passwordEnabled: widget.initial['settings_password_enabled'] == true),
-  ]));
+  ]))]));
 }
 
 class RebootCard extends StatefulWidget {

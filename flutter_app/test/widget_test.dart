@@ -106,6 +106,44 @@ void main() {
     expect(find.text('Budget mensuel'),findsOneWidget);
     expect(tester.takeException(),isNull);
   });
+  testWidgets('la température reste en haut sur tous les onglets et pendant le défilement', (tester) async {
+    tester.view.physicalSize = const Size(360, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(const SolarApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Essayer la démonstration'));
+    await tester.pumpAndSettle();
+    final bar = find.byKey(const ValueKey('barre-temperature'));
+    final top = tester.getTopLeft(bar).dy;
+    for (final page in ['Direct', 'Bilan journalier', 'Budget mensuel', 'Annuel', 'Batterie', 'Panneaux', 'Équipements']) {
+      await tester.tap(find.descendant(of:find.byKey(const ValueKey('navigation-bas')), matching:find.text(page)));
+      await tester.pumpAndSettle();
+      expect(find.text('🌡 Température Raspberry Pi'), findsOneWidget);
+      expect(find.text('42,1 °C'), findsOneWidget);
+      expect(tester.getTopLeft(bar).dy, top);
+      await tester.drag(find.byType(ListView).first, const Offset(0,-150));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(bar).dy, top);
+      expect(tester.takeException(), isNull);
+    }
+  });
+  testWidgets('la barre reste visible et se met à jour dans les réglages', (tester) async {
+    final temperature = ValueNotifier<double?>(38.4);
+    await tester.pumpWidget(MaterialApp(home: EquipmentSettingsPage(base: Uri.parse('http://127.0.0.1:8765'), initial: const {}, temperature: temperature)));
+    expect(find.text('38,4 °C'), findsOneWidget);
+    final bar = find.byKey(const ValueKey('barre-temperature'));
+    final top = tester.getTopLeft(bar).dy;
+    await tester.drag(find.byType(ListView).first, const Offset(0,-350));
+    temperature.value = 39.2;
+    await tester.pumpAndSettle();
+    expect(find.text('39,2 °C'), findsOneWidget);
+    expect(tester.getTopLeft(bar).dy, top);
+    await tester.pumpWidget(const SizedBox.shrink());
+    temperature.dispose();
+  });
   testWidgets('la démonstration affiche des valeurs fictives et les bilans', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const SolarApp());
