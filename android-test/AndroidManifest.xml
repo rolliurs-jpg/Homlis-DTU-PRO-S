@@ -1,7 +1,7 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="fr.boitenoirehoymiles.test">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="fr.boitenoirehoymiles.test" android:versionCode="2" android:versionName="0.2-test">
  <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="35"/>
  <uses-permission android:name="android.permission.INTERNET"/>
- <application android:label="Mon solaire · test" android:usesCleartextTraffic="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+ <application android:label="Mon solaire · test" android:icon="@drawable/icone_solaire" android:usesCleartextTraffic="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
   <activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
  </application>
 </manifest>

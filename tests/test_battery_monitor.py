@@ -197,6 +197,22 @@ class BatteryCycleTests(unittest.TestCase):
         self.assertIsNone(current['discharge_at'])
         self.assertIsNone(current['discharge_seconds'])
 
+    def test_daily_discharge_end_is_not_the_first_short_recharge(self):
+        """A renewed discharge must leave its end pending, not at the pause."""
+        t = datetime(2026, 9, 23, 12).timestamp()
+        rows = []
+        for offset in range(0, 2 * 3600 + 1, 15):
+            # One confirmed pause after one hour, followed by a new discharge
+            # which is still active at the last sample.
+            discharging = offset < 3600 or offset >= 3900
+            rows.append(dict(timestamp=t + offset, soc_pct=80,
+                             charge_w=0 if discharging else 200,
+                             discharge_w=200 if discharging else 0,
+                             ac_discharge_w=200 if discharging else 0))
+        report = full_charge_days(rows, [], [dict(timestamp=t, pv_w=300)], t + 7200)
+        self.assertIsNone(report[0]['full_at'])
+        self.assertIsNone(report[0]['discharge_end_at'])
+
     def test_brief_discharge_not_an_event_and_missing_not_duration(self):
         t=1000
         short=[dict(timestamp=t+i,charge_w=0,discharge_w=200 if i<60 else 0,

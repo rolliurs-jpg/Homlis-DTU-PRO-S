@@ -424,7 +424,17 @@ def full_charge_days(battery_rows, grid_rows, pv_rows, now):
 
     for result in results:
         end = min(now, datetime.combine(datetime.fromisoformat(result['date']).date() + timedelta(days=2), datetime.min.time()).timestamp())
-        result['discharge_end_at'] = discharge_end(battery_rows, result.get('discharge_at'), min(end, (result.get('recharge_at') or end) + (120 if result.get('recharge_at') else 0)))
+        # Sans passage observé à 100 %, le bilan journalier peut contenir
+        # plusieurs alternances charge/décharge.  La première recharge ne
+        # clôt donc pas forcément la décharge affichée : si elle redémarre
+        # ensuite, annoncer cette première pause comme une « fin » est faux.
+        # Un cycle parti d'une batterie pleine, lui, reste volontairement
+        # arrêté à sa première recharge confirmée.
+        discharge_stop = end if result.get('full_at') is None else min(
+            end, (result.get('recharge_at') or end) +
+            (120 if result.get('recharge_at') else 0))
+        result['discharge_end_at'] = discharge_end(
+            battery_rows, result.get('discharge_at'), discharge_stop)
         result['display'] = list(cycle_values(result))
     return results
 

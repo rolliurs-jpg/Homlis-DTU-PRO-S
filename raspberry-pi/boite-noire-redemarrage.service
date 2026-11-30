@@ -1,0 +1,7 @@
+[Unit]
+Description=Redémarrage du Raspberry Pi demandé depuis la boîte noire
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/bin/systemctl --no-block reboot

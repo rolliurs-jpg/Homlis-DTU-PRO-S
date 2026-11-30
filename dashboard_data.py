@@ -456,8 +456,22 @@ class DashboardData:
         for name in ('linky','shelly','battery','shelly2','tp_link','tongou_relay','hoymiles_proxy','esp_router'):
             item=self.config.get(name,{})
             result[name]={k:item.get(k) for k in ('enabled','host','reverse')}
+        result['shelly2']['reverse'] = bool(self.config.get('shelly2', {}).get('reverse'))
+        result['shelly']['pv_reverse'] = bool(self.config.get('shelly', {}).get('pv_reverse'))
+        result['shelly']['grid_export_positive'] = bool(self.config.get('shelly', {}).get('grid_export_positive'))
         result['esp_devices'] = self.esp_devices()
         result['wireless_interfaces'] = self.wireless_interfaces()
+        result['raspberry_service_enabled'] = None
+        try:
+            if 'Raspberry Pi' in Path('/proc/device-tree/model').read_text(errors='ignore'):
+                check = subprocess.run(['/usr/bin/systemctl', 'is-enabled', 'boite-noire-hoymiles.service'], capture_output=True, text=True, timeout=3, check=False)
+                state = check.stdout.strip()
+                if state in ('enabled', 'enabled-runtime'):
+                    result['raspberry_service_enabled'] = state == 'enabled'
+                elif state in ('disabled', 'masked'):
+                    result['raspberry_service_enabled'] = False
+        except (OSError, subprocess.SubprocessError):
+            pass
         try:
             result['autostart'] = autostart_status(self.base)
         except OSError:

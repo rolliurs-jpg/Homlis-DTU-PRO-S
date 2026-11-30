@@ -156,6 +156,9 @@ class DashboardDataTests(unittest.TestCase):
             with patch("dashboard_data.autostart_status", side_effect=OSError("unsupported")):
                 settings = DashboardData(Path(folder), config, FakeBattery()).settings()
         self.assertEqual(settings["autostart"], {"enabled": False, "computer": "Raspberry Pi"})
+        self.assertIs(settings["shelly"]["pv_reverse"], False)
+        self.assertIs(settings["shelly"]["grid_export_positive"], False)
+        self.assertIs(settings["shelly2"]["reverse"], False)
 
 
 if __name__ == "__main__":

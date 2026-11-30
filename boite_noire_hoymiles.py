@@ -11,6 +11,7 @@ from surplus_simulation import SurplusSimulation
 surplus_simulation = SurplusSimulation()
 from monitoring import Monitoring, has_measure, open_settings
 import json
+import os
 import re
 import base64
 import hashlib
@@ -73,7 +74,7 @@ except ImportError:
     analyse_period = create_monthly_pdf = simulate_batteries = None
 
 # Version stable destinée à la publication communautaire.
-VERSION = "7.0.69"
+VERSION = "7.0.71"
 DEFAULT_DTU_HOST = "dtu.local"
 # Le DTU répond aux relevés sur son Wi-Fi direct, tandis que son Modbus TCP
 # est exposé sur l'Ethernet derrière le nano-routeur. Les deux chemins ne
@@ -412,6 +413,22 @@ def _write_dashboard_config(updated):
     CONFIG.update(updated)
 
 def dashboard_ui_action(action, _values=None):
+    if action == "raspberry_reboot":
+        try:
+            model = Path('/proc/device-tree/model').read_text(errors='ignore')
+        except OSError:
+            model = ''
+        if 'Raspberry Pi' not in model or not _settings_password_enabled():
+            return {"error": "Redémarrage indisponible : Raspberry et mot de passe des réglages requis."}
+        if not _verify_settings_password((_values or {}).get('password', '')):
+            return {"error": "Mot de passe incorrect."}
+        try:
+            result = subprocess.run(['/usr/bin/systemctl', '--no-block', 'start', 'boite-noire-redemarrage.service'], capture_output=True, text=True, timeout=10, env={**os.environ, 'SYSTEMD_ASK_PASSWORD': '0'})
+            if result.returncode:
+                return {"error": "Redémarrage refusé : autorisation système absente ou service indisponible."}
+        except (OSError, subprocess.TimeoutExpired):
+            return {"error": "Impossible de lancer le redémarrage."}
+        return {"ok": True}
     if action == "settings_password":
         values = _values or {}
         current, new_password = values.get("current_password", ""), values.get("new_password", "")
