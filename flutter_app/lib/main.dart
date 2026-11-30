@@ -328,10 +328,10 @@ class _DashboardState extends State<Dashboard> {
   Widget info(String text) => Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: Text(text, style: TextStyle(color: Colors.blueGrey[200])));
   List<Widget> direct() { final c = current; return [
     info(freshness()),
+    Card(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), child: row('🌡 Température Raspberry Pi', number(status?['raspberry_temperature_c'], '°C', decimals: 1)))),
     if (c['surplus_simulation'] is Map) automationCard(c['surplus_simulation'] as Map),
     box('La maison en direct', [row('Production solaire', number(c['production_w'], 'W'), color: green), row('Maison', number(c['consumption_w'], 'W'), color: blue), row('Acheté au réseau', number(c['import_w'], 'W')), row('Envoyé au réseau', number(c['export_w'], 'W'), color: gold)]),
     if (c['battery_enabled'] == true) box('Batterie', batteryFlowRows(c)),
-    box('Raspberry Pi', [row('Température', number(status?['raspberry_temperature_c'], '°C', decimals: 1))]),
     if (status?['history'] is List || chartPeriod == 'yesterday') box('Évolution des mesures', [EnergyChart(history:displayedChartHistory, period:chartPeriod, onPeriodChanged:changeChartPeriod, loading:chartLoading, periodError:chartError)]),
   ]; }
   Widget automationCard(Map control) {

@@ -114,6 +114,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Démonstration · données fictives'), findsOneWidget);
     expect(find.text('1050 W'), findsOneWidget);
+    expect(find.text('🌡 Température Raspberry Pi'), findsOneWidget);
+    expect(find.text('42,1 °C'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('🌡 Température Raspberry Pi')).dy, lessThan(tester.getTopLeft(find.text('Production solaire')).dy));
     await tester.tap(find.text('Bilan journalier'));
     await tester.pumpAndSettle();
     expect(find.text('8,20 kWh'), findsOneWidget);
