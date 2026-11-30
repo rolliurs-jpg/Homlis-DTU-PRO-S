@@ -26,11 +26,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Toutes les courbes'),findsNothing);
   });
+  testWidgets('le choix Hier est disponible sur le graphique', (tester) async {
+    String? selectedPeriod;
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:EnergyChart(
+      history:const [{'production_w':10},{'production_w':20}],
+      onPeriodChanged:(period)=>selectedPeriod=period,
+    ))));
+    expect(find.text('Hier'),findsOneWidget);
+    await tester.tap(find.text('Hier'));
+    expect(selectedPeriod,'yesterday');
+  });
   testWidgets('les valeurs suivent le point sélectionné sans sortir du graphique', (tester) async {
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SizedBox(width: 320, child: EnergyChart(history: const [
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: SizedBox(width: 320, child: EnergyChart(history: const [
       {'timestamp':'2026-11-28T10:00:00','production_w':10},
       {'timestamp':'2026-11-28T10:10:00','production_w':250},
-    ])))));
+    ]))))));
     final plot = find.byKey(const ValueKey('energy-plot'));
     await tester.tapAt(tester.getTopRight(plot) + const Offset(-2, 20));
     await tester.pump();

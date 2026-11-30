@@ -24,6 +24,15 @@ void main() {
     expect(batteryFlowColor({'battery_ac_discharge_w':455,'battery_timestamp':timestamp},'battery_ac_discharge_w',now,connected:false),isNull);
     expect(batteryFlowColor({'battery_ac_charge_w':100,'battery_timestamp':timestamp},'battery_ac_charge_w',now),green);
   });
+  test('le message distingue la reprise solaire de données indisponibles', () {
+    final now = DateTime(2026, 11, 30, 17, 34);
+    final control = {'reason': 'Mesures absentes ou anciennes : consignes précédentes conservées, aucune commande envoyée.'};
+    final current = {'timestamp': now.toIso8601String(), 'production_w': 1.1, 'hoymiles_proxy': {'state': 'offline'}};
+    expect(surplusReason(control, current, now, connected: true), contains('En attente de reprise de la production solaire'));
+    expect(surplusReason(control, {...current, 'production_w': 300}, now, connected: true), contains('vérification des données'));
+    expect(surplusReason(control, current, now, connected: false), contains('vérification des données'));
+    expect(surplusReason({'reason': 'Autre état'}, current, now, connected: true), 'Autre état');
+  });
   test('le mois, l’année et les dates viennent du bilan', () {
     expect(monthYear('2026-11-01T00:00:00'), 'novembre 2026');
     expect(shortDate('2025-01-03'), '03/01/2025');

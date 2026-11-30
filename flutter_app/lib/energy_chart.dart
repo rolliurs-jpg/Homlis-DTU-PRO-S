@@ -33,8 +33,12 @@ String? historyTime(dynamic row) {
 }
 
 class EnergyChart extends StatefulWidget {
-  const EnergyChart({super.key, required this.history});
+  const EnergyChart({super.key, required this.history, this.period = 'today', this.onPeriodChanged, this.loading = false, this.periodError});
   final List history;
+  final String period;
+  final ValueChanged<String>? onPeriodChanged;
+  final bool loading;
+  final String? periodError;
   @override State<EnergyChart> createState() => _EnergyChartState();
 }
 
@@ -46,6 +50,14 @@ class _EnergyChartState extends State<EnergyChart> {
     final history = widget.history, visible = selected == null ? EnergySeries.values : [selected!];
     final sample = cursor != null && cursor! < history.length ? history[cursor!] : null;
     return Column(crossAxisAlignment:CrossAxisAlignment.start, children:[
+      Wrap(spacing:6, crossAxisAlignment:WrapCrossAlignment.center, children:[
+        const Text('Période', style:TextStyle(fontSize:12)),
+        ChoiceChip(label:const Text('Aujourd’hui'), selected:widget.period == 'today', onSelected:(_)=>widget.onPeriodChanged?.call('today')),
+        ChoiceChip(label:const Text('Hier'), selected:widget.period == 'yesterday', onSelected:(_)=>widget.onPeriodChanged?.call('yesterday')),
+        if(widget.loading) const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)),
+      ]),
+      if(widget.periodError != null) Padding(padding:const EdgeInsets.only(top:6),child:Text(widget.periodError!,style:const TextStyle(fontSize:12,color:Color(0xffffd27a)))),
+      const SizedBox(height:8),
       Text('Touchez une légende pour isoler une courbe ; touchez le graphique pour lire les valeurs.', style:TextStyle(color:Colors.blueGrey[200],fontSize:12)),
       const SizedBox(height:8),
       Wrap(spacing:6,runSpacing:3,children:[for(final series in EnergySeries.values) FilterChip(label:Text(seriesLabels[series]!),selected:selected==series,showCheckmark:false,labelStyle:TextStyle(color:seriesColors[series],fontSize:12),onSelected:(_)=>setState((){selected=selected==series?null:series;cursor=null;})), if(selected!=null) TextButton(onPressed:()=>setState((){selected=null;cursor=null;}),child:const Text('Toutes les courbes'))]),

@@ -47,6 +47,20 @@ Color? batteryFlowColor(Map current, String key, DateTime now, {bool connected =
   return key == 'battery_ac_discharge_w' ? dischargeRed : green;
 }
 
+String surplusReason(Map control, Map current, DateTime now, {required bool connected}) {
+  final reason = control['reason'];
+  if (reason is! String) return '';
+  if (!reason.startsWith('Mesures absentes ou anciennes')) return reason;
+  final timestamp = DateTime.tryParse('${current['timestamp'] ?? ''}');
+  final production = current['production_w'];
+  final proxy = current['hoymiles_proxy'];
+  final fresh = connected && timestamp != null && now.difference(timestamp).inSeconds.abs() <= 90;
+  if (fresh && production is num && production.isFinite && production >= 0 && production < 10 && proxy is Map && proxy['state'] == 'offline') {
+    return 'En attente de reprise de la production solaire. Les réglages actuels sont conservés.';
+  }
+  return 'Régulation en attente : vérification des données en cours. Les réglages actuels sont conservés.';
+}
+
 const frenchMonths = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 String? monthYear(dynamic value) {
   final date = DateTime.tryParse('${value ?? ''}');
@@ -132,8 +146,11 @@ class _DashboardState extends State<Dashboard> {
   bool demo = false, loading = false, requesting = false, statusReachable = false, pollingLive = false;
   String? error;
   int selected = 0, generation = 0;
-  String period = 'today';
+  String period = 'today', chartPeriod = 'today';
   String? selectedCycleDay;
+  String? chartError;
+  bool chartLoading = false;
+  List? chartHistory;
   Json? status, report, battery, settings;
   DateTime? settingsUpdated, batteryUpdated;
   Timer? timer;
@@ -158,7 +175,7 @@ class _DashboardState extends State<Dashboard> {
     if (uri == null) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Adresse invalide. Utilisez une adresse locale ou Tailscale, ou une adresse HTTPS.'))); return; }
     final prefs = await SharedPreferences.getInstance(); await prefs.setString('dashboard_url', uri.toString());
     if (!mounted) return;
-    setState(() { address = uri; demo = false; status = null; statusReachable = false; report = null; battery = null; batteryUpdated = null; settings = null; });
+    setState(() { address = uri; demo = false; status = null; statusReachable = false; report = null; battery = null; batteryUpdated = null; settings = null; chartPeriod = 'today'; chartHistory = null; chartError = null; });
     refresh();
   }
 
@@ -214,6 +231,26 @@ class _DashboardState extends State<Dashboard> {
   }
 
   void select(int index) { setState(() { selected = index; report = null; settings = null; }); refresh(); }
+  List get displayedChartHistory => chartPeriod == 'today'
+      ? (status?['history'] is List ? status!['history'] as List : const [])
+      : chartHistory ?? const [];
+  Future<void> changeChartPeriod(String value) async {
+    if (value == chartPeriod && !chartLoading) return;
+    if (value == 'today') { setState(() { chartPeriod = value; chartHistory = null; chartError = null; chartLoading = false; }); return; }
+    if (demo) { setState(() { chartPeriod = value; chartHistory = demoStatus()['history'] as List; chartError = null; chartLoading = false; }); return; }
+    if (address == null) return;
+    final base = address!;
+    setState(() { chartPeriod = value; chartHistory = null; chartError = null; chartLoading = true; });
+    try {
+      final response = await SolarClient(base).get('api/report?period=$value');
+      if (!mounted || address != base || chartPeriod != value) return;
+      final history = response['history'];
+      setState(() { chartHistory = history is List ? history : const []; chartLoading = false; });
+    } catch (_) {
+      if (!mounted || address != base || chartPeriod != value) return;
+      setState(() { chartLoading = false; chartError = 'Historique d’hier indisponible. Réessayez avec Actualiser.'; });
+    }
+  }
   Json get current => status?['current'] is Map<String, dynamic> ? status!['current'] : {};
   String freshness() {
     final stamp = DateTime.tryParse('${current['timestamp'] ?? ''}');
@@ -267,7 +304,7 @@ class _DashboardState extends State<Dashboard> {
     box('La maison en direct', [row('Production solaire', number(c['production_w'], 'W'), color: green), row('Maison', number(c['consumption_w'], 'W'), color: blue), row('Acheté au réseau', number(c['import_w'], 'W')), row('Envoyé au réseau', number(c['export_w'], 'W'), color: gold)]),
     if (c['battery_enabled'] == true) box('Batterie', batteryFlowRows(c)),
     box('Raspberry Pi', [row('Température', number(status?['raspberry_temperature_c'], '°C', decimals: 1))]),
-    if (status?['history'] is List) box('Évolution des mesures', [EnergyChart(history:status!['history'] as List)]),
+    if (status?['history'] is List || chartPeriod == 'yesterday') box('Évolution des mesures', [EnergyChart(history:displayedChartHistory, period:chartPeriod, onPeriodChanged:changeChartPeriod, loading:chartLoading, periodError:chartError)]),
   ]; }
   Widget automationCard(Map control) {
     final active = control['commands_enabled'];
@@ -277,7 +314,7 @@ class _DashboardState extends State<Dashboard> {
     return box('Gestion automatique du surplus', [
       Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: Text(stateLabel, style: TextStyle(color: stateColor, fontWeight: FontWeight.bold))),
       if (waiting && statusReachable && control['hold_remaining_s'] is num && (control['hold_remaining_s'] as num).isFinite && control['hold_remaining_s'] > 0) DtuWaitIndicator(remainingSeconds: (control['hold_remaining_s'] as num).ceil()),
-      if (control['reason'] is String) info(control['reason']),
+      if (surplusReason(control, current, DateTime.now(), connected: statusReachable).isNotEmpty) info(surplusReason(control, current, DateTime.now(), connected: statusReachable)),
       if (!demo && address != null && active is bool && statusReachable) OutlinedButton(onPressed: () async {
         final target = !active;
         final confirmed = await showDialog<bool>(context: context, builder: (dialog) => AlertDialog(title: Text(target ? 'Activer la gestion automatique ?' : 'Désactiver la gestion automatique ?'), content: const Text('Cette commande agit sur la régulation des panneaux.'), actions: [TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Annuler')), FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Confirmer'))]));
