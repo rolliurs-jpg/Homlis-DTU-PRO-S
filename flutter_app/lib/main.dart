@@ -13,6 +13,9 @@ import 'annual_summary.dart';
 
 const bg = Color(0xff071321);
 const panel = Color(0xff101f31);
+const raised = Color(0xff172b42);
+const line = Color(0xff2a3c51);
+const lavender = Color(0xffb79aff);
 const green = Color(0xff4ee2a4);
 const gold = Color(0xffffd27a);
 const blue = Color(0xff94baff);
@@ -85,8 +88,11 @@ class SolarApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
     title: 'Mon solaire', debugShowCheckedModeBanner: false,
     theme: ThemeData.dark(useMaterial3: true).copyWith(
-      scaffoldBackgroundColor: bg, colorScheme: ColorScheme.fromSeed(seedColor: green, brightness: Brightness.dark),
-      cardTheme: const CardThemeData(color: panel, margin: EdgeInsets.symmetric(vertical: 6)),
+      scaffoldBackgroundColor: bg,
+      colorScheme: ColorScheme.fromSeed(seedColor: green, brightness: Brightness.dark).copyWith(surface: panel, primary: green),
+      appBarTheme: const AppBarTheme(backgroundColor: bg, foregroundColor: Color(0xffedf4ff), elevation: 0, titleTextStyle: TextStyle(color: Color(0xffedf4ff), fontSize: 20, fontWeight: FontWeight.w700)),
+      cardTheme: CardThemeData(color: panel, margin: const EdgeInsets.symmetric(vertical: 6), elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: const BorderSide(color: line))),
+
     ), home: const Dashboard(),
   );
 }
@@ -313,7 +319,7 @@ class _DashboardState extends State<Dashboard> {
       if (loading) banner('Chargement des données…', blue),
       if (error != null) banner(error!, gold),
       Expanded(child: Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:1050),child:address == null && !demo ? welcome() : RefreshIndicator(onRefresh: refresh, child: ListView(key: ValueKey(selected), padding: const EdgeInsets.all(16), children: [
-        Text(pages[selected], style: Theme.of(context).textTheme.headlineMedium), const SizedBox(height: 12),
+        Text(pages[selected], style: Theme.of(context).textTheme.headlineMedium?.copyWith(color: const Color(0xffedf4ff), fontWeight: FontWeight.w700, letterSpacing: -.5)), const SizedBox(height: 12),
         if (selected == 0) ...direct(),
         if (selected == 1) ...reportView(),
         if (selected == 2) ...budgetView(),
@@ -322,13 +328,24 @@ class _DashboardState extends State<Dashboard> {
         if (selected == 5) ...panelsView(),
         if (selected == 6) ...devicesView(),
       ]))))),
-      SafeArea(top: false, child: Wrap(key: const ValueKey('navigation-bas'), alignment: WrapAlignment.center, children: List.generate(pages.length, (i) => SizedBox(width: constraints.maxWidth / (wide ? 7 : 4), child: TextButton(onPressed: () => select(i), style: TextButton.styleFrom(foregroundColor: selected == i ? green : Colors.blueGrey[200], padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2)), child: Column(mainAxisSize: MainAxisSize.min, children: [Icon(icons[i], size: 19), Text(pages[i], maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11))])))))),
+      SafeArea(top: false, child: Wrap(key: const ValueKey('navigation-bas'), alignment: WrapAlignment.center, children: List.generate(pages.length, (i) => SizedBox(width: constraints.maxWidth / (wide ? 7 : 4), child: TextButton(onPressed: () => select(i), style: TextButton.styleFrom(foregroundColor: selected == i ? green : const Color(0xffa6bad1), backgroundColor: selected == i ? const Color(0xff163332) : Colors.transparent, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)), padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2)), child: Column(mainAxisSize: MainAxisSize.min, children: [Icon(icons[i], size: 19), Text(pages[i], maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11))])))))),
     ]))]);
     }),
   );
   Widget banner(String text, Color color) => Container(width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), color: color.withValues(alpha: .14), child: Text(text, style: TextStyle(color: color)));
   Widget welcome() => Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.solar_power, size: 64, color: gold), const SizedBox(height: 20), const Text('Connectez votre Raspberry ou découvrez l’application en mode démonstration.', textAlign: TextAlign.center), const SizedBox(height: 18), FilledButton(onPressed: changeAddress, child: const Text('Adresse du Raspberry')), TextButton(onPressed: () { setState(() => demo = true); refresh(); }, child: const Text('Essayer la démonstration'))])));
-  Widget box(String title, List<Widget> children) => Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)), const SizedBox(height: 8), ...children])));
+  Widget box(String title, List<Widget> children) {
+    final lower = title.toLowerCase();
+    final accent = lower.contains('batterie') || lower.contains('plein') ? lavender : lower.contains('edf') || lower.contains('coût') || lower.contains('budget') ? gold : lower.contains('équipement') || lower.contains('installation') || lower.contains('mesure') ? blue : green;
+    return Container(margin: const EdgeInsets.symmetric(vertical: 7), decoration: BoxDecoration(
+      border: Border.all(color: line), borderRadius: BorderRadius.circular(20),
+      gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xff15263a), panel]),
+    ), child: ClipRRect(borderRadius: BorderRadius.circular(19), child: Container(
+      decoration: BoxDecoration(border: Border(top: BorderSide(color: accent, width: 3))),
+      padding: const EdgeInsets.fromLTRB(16, 15, 16, 16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xffedf4ff))), const SizedBox(height: 8), ...children]),
+    )));
+  }
   Widget row(String label, String value, {Color? color, Color? labelColor}) => Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Row(children: [Expanded(child: Text(label, style:TextStyle(color:labelColor))), const SizedBox(width: 8), Flexible(child: Text(value, textAlign: TextAlign.end, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: color)))]));
   List<Widget> batteryFlowRows(Map c) {
     final charging=batteryFlowColor(c,'battery_ac_charge_w',DateTime.now(),connected:statusReachable), discharging=batteryFlowColor(c,'battery_ac_discharge_w',DateTime.now(),connected:statusReachable);
@@ -424,7 +441,7 @@ class _DashboardState extends State<Dashboard> {
   }
   List<Widget> panelsView() {
     final readings = solarPanelReadings(current,DateTime.now(),connectionOk:error == null);
-    Widget grid(Iterable<SolarPanelReading> panels) => GridView.count(crossAxisCount:2, mainAxisSpacing:10, crossAxisSpacing:10, mainAxisExtent:160, shrinkWrap:true, physics:const NeverScrollableScrollPhysics(), children:[for(final panel in panels) SolarPanelTile(reading:panel)]);
+    Widget grid(Iterable<SolarPanelReading> panels) => GridView.count(crossAxisCount:2, mainAxisSpacing:10, crossAxisSpacing:10, mainAxisExtent:180, shrinkWrap:true, physics:const NeverScrollableScrollPhysics(), children:[for(final panel in panels) SolarPanelTile(reading:panel)]);
     return [box('Panneaux solaires', [info('Maison · 4 panneaux'),grid(readings.where((p)=>p.group=='Maison')),info('Cabanon · 2 panneaux'),grid(readings.where((p)=>p.group=='Cabanon')),info('La puissance affichée est la production. Un tiret signifie que la mesure est indisponible. Si seule la production totale du cabanon est connue, sa répartition est indiquée comme estimée.')])];
   }
   List<Widget> devicesView() {
@@ -468,7 +485,7 @@ class TemperatureBar extends StatelessWidget {
     key: const ValueKey('barre-temperature'),
     width: double.infinity,
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-    decoration: const BoxDecoration(color: Color(0xff15283b), border: Border(bottom: BorderSide(color: Color(0xff30475f)))),
+    decoration: const BoxDecoration(gradient: LinearGradient(colors: [Color(0xff123433), Color(0xff14263a)]), border: Border(bottom: BorderSide(color: Color(0xff30475f)))),
     child: Row(children: [const Expanded(child: Text('🌡 Température Raspberry Pi', style: TextStyle(fontSize: 14))), const SizedBox(width: 8), Text(number(value, '°C', decimals: 1), style: const TextStyle(fontWeight: FontWeight.bold))]),
   ));
 }
