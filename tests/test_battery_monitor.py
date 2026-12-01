@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from datetime import datetime
 from pathlib import Path
-from battery_monitor import parse_zendure, household, energy_totals, BatteryMonitor, full_charge_days, battery_cycle, cycle_values
+from battery_monitor import parse_zendure, household, energy_totals, BatteryMonitor, full_charge_days, battery_cycle, cycle_values, discharge_end
 
 
 class BatteryTests(unittest.TestCase):
@@ -197,8 +197,35 @@ class BatteryCycleTests(unittest.TestCase):
         self.assertIsNone(current['discharge_at'])
         self.assertIsNone(current['discharge_seconds'])
 
-    def test_daily_discharge_end_is_not_the_first_short_recharge(self):
-        """A renewed discharge must leave its end pending, not at the pause."""
+    def test_confirmed_discharge_end_is_not_replaced_by_a_later_idle_gap(self):
+        start = datetime(2026, 12, 1, 2, 10).timestamp()
+        rows = [dict(timestamp=start+i, charge_w=0,
+                     discharge_w=150 if i <= 240 else 0,
+                     ac_discharge_w=150 if i <= 240 else 0)
+                for i in range(0, 436, 15)]
+        rows += [dict(timestamp=start+4*3600+i, charge_w=0,
+                      discharge_w=0, ac_discharge_w=0)
+                 for i in range(0, 181, 15)]
+        self.assertEqual(discharge_end(rows, start, rows[-1]['timestamp']), start+240)
+
+    def test_discharge_stop_does_not_invent_an_end_after_a_gap(self):
+        start = datetime(2026, 12, 1, 2, 10).timestamp()
+        rows = [dict(timestamp=start+i, charge_w=0, discharge_w=150, ac_discharge_w=150)
+                for i in range(0, 241, 15)]
+        rows += [dict(timestamp=start+4*3600+i, charge_w=0, discharge_w=0, ac_discharge_w=0)
+                 for i in range(0, 181, 15)]
+        self.assertIsNone(discharge_end(rows, start, rows[-1]['timestamp']))
+
+    def test_new_observed_discharge_and_stop_replaces_prior_end(self):
+        start = datetime(2026, 12, 1, 2, 10).timestamp()
+        rows = [dict(timestamp=start+i, charge_w=0,
+                     discharge_w=150 if i <= 240 or 600 <= i <= 840 else 0,
+                     ac_discharge_w=150 if i <= 240 or 600 <= i <= 840 else 0)
+                for i in range(0, 1081, 15)]
+        self.assertEqual(discharge_end(rows, start, rows[-1]['timestamp']), start+840)
+
+    def test_daily_discharge_end_is_the_first_confirmed_recharge(self):
+        """A later restart must not replace the first end of the night cycle."""
         t = datetime(2026, 9, 23, 12).timestamp()
         rows = []
         for offset in range(0, 2 * 3600 + 1, 15):
@@ -211,7 +238,7 @@ class BatteryCycleTests(unittest.TestCase):
                              ac_discharge_w=200 if discharging else 0))
         report = full_charge_days(rows, [], [dict(timestamp=t, pv_w=300)], t + 7200)
         self.assertIsNone(report[0]['full_at'])
-        self.assertIsNone(report[0]['discharge_end_at'])
+        self.assertEqual(report[0]['discharge_end_at'], t + 3585)
 
     def test_brief_discharge_not_an_event_and_missing_not_duration(self):
         t=1000
