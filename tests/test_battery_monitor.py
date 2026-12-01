@@ -197,6 +197,23 @@ class BatteryCycleTests(unittest.TestCase):
         self.assertIsNone(current['discharge_at'])
         self.assertIsNone(current['discharge_seconds'])
 
+    def test_overnight_stop_stays_with_previous_day_after_idle_reconnect(self):
+        start = datetime(2026, 11, 30, 23, 50).timestamp()
+        last_discharge = datetime(2026, 12, 1, 2, 14).timestamp()
+        reconnect = datetime(2026, 12, 1, 6, 44).timestamp()
+        rows = [dict(timestamp=start+i, soc_pct=50, charge_w=0,
+                     discharge_w=150, ac_discharge_w=150)
+                for i in range(0, int(last_discharge-start)+1, 15)]
+        rows += [dict(timestamp=last_discharge+i, soc_pct=20, charge_w=0,
+                      discharge_w=0, ac_discharge_w=0)
+                 for i in range(15, 196, 15)]
+        rows += [dict(timestamp=reconnect+i, soc_pct=20, charge_w=0,
+                      discharge_w=0, ac_discharge_w=0)
+                 for i in range(0, 181, 15)]
+        report = full_charge_days(rows, [], [dict(timestamp=start, pv_w=100)], rows[-1]['timestamp'])
+        yesterday = next(day for day in report if day['date'] == '2026-11-30')
+        self.assertEqual(yesterday['discharge_end_at'], last_discharge)
+
     def test_confirmed_discharge_end_is_not_replaced_by_a_later_idle_gap(self):
         start = datetime(2026, 12, 1, 2, 10).timestamp()
         rows = [dict(timestamp=start+i, charge_w=0,
