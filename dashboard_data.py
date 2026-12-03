@@ -54,6 +54,18 @@ def period_bounds(period, now):
         return midnight-timedelta(days=6), now
     if period == 'month':
         return midnight.replace(day=1), now
+    if period.startswith('month:'):
+        value = period[6:]
+        try:
+            if len(value) != 7 or value[4] != '-' or not (value[:4]+value[5:]).isdigit():
+                raise ValueError
+            start = datetime(int(value[:4]), int(value[5:]), 1)
+            if start > midnight.replace(day=1):
+                raise ValueError
+            end = datetime(start.year + (start.month == 12), start.month % 12 + 1, 1)
+        except (ValueError, OverflowError):
+            raise ValueError('Mois invalide') from None
+        return start, min(end, now)
     if period == 'year':
         return midnight.replace(month=1, day=1), now
     raise ValueError('Période inconnue')
@@ -461,6 +473,17 @@ class DashboardData:
         result['shelly']['grid_export_positive'] = bool(self.config.get('shelly', {}).get('grid_export_positive'))
         result['esp_devices'] = self.esp_devices()
         result['wireless_interfaces'] = self.wireless_interfaces()
+        result['raspberry_service_enabled'] = None
+        try:
+            if 'Raspberry Pi' in Path('/proc/device-tree/model').read_text(errors='ignore'):
+                check = subprocess.run(['/usr/bin/systemctl', 'is-enabled', 'boite-noire-hoymiles.service'], capture_output=True, text=True, timeout=3, check=False)
+                state = check.stdout.strip()
+                if state in ('enabled', 'enabled-runtime'):
+                    result['raspberry_service_enabled'] = state == 'enabled'
+                elif state in ('disabled', 'masked'):
+                    result['raspberry_service_enabled'] = False
+        except (OSError, subprocess.SubprocessError):
+            pass
         try:
             result['autostart'] = autostart_status(self.base)
         except OSError:

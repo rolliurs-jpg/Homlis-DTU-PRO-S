@@ -219,10 +219,16 @@ def daily_battery_activity(rows, start, until, ongoing=False):
 
 
 def discharge_end(rows, start, stop):
-    """Dernier arrêt confirmé de décharge, sans extrapoler les lacunes."""
+    """Dernière mesure de décharge, arrêt confirmé pendant deux minutes.
+
+    Une coupure de mesures ne prouve pas l'heure d'arrêt. Un arrêt déjà
+    confirmé reste connu après une lacune, sauf si une nouvelle décharge
+    est ensuite observée. La date retournée est le dernier relevé actif,
+    pas le premier zéro ni la reprise ultérieure des relevés.
+    """
     if start is None:
         return None
-    candidate = confirmed = previous = None
+    candidate = confirmed = previous = last_active = None
     for row in rows:
         t = row['timestamp']
         if not start <= t <= stop:
@@ -230,17 +236,22 @@ def discharge_end(rows, start, stop):
         charge = number(row.get('charge_w'))
         discharge = number(row.get('discharge_w'))
         ac = number(row.get('ac_discharge_w'))
-        if previous is not None and t - previous > 45:
+        if previous is not None and (t <= previous or t - previous > 45):
             candidate = None
+            last_active = None
         if charge is None or discharge is None or ac is None:
             candidate = None
+            last_active = None
         elif discharge - charge > 20 and ac > 20:
             candidate = confirmed = None
+            last_active = t
         else:
-            if candidate is None:
-                candidate = t
-            if t - candidate >= 120:
-                confirmed = candidate
+            if candidate is None and last_active is not None:
+                candidate = (t, last_active)
+                last_active = None
+            if candidate is not None and t - candidate[0] >= 120:
+                confirmed = candidate[1]
+                candidate = None
         previous = t
     if previous is None or stop - previous > 45:
         return None
@@ -424,7 +435,14 @@ def full_charge_days(battery_rows, grid_rows, pv_rows, now):
 
     for result in results:
         end = min(now, datetime.combine(datetime.fromisoformat(result['date']).date() + timedelta(days=2), datetime.min.time()).timestamp())
-        result['discharge_end_at'] = discharge_end(battery_rows, result.get('discharge_at'), min(end, (result.get('recharge_at') or end) + (120 if result.get('recharge_at') else 0)))
+        # La fin affichée correspond à la première recharge confirmée du
+        # cycle, même si la batterie n'a pas atteint 100 %. Sans cette borne,
+        # une reprise ultérieure peut remplacer l'arrêt réel de la nuit.
+        discharge_stop = min(
+            end, (result.get('recharge_at') or end) +
+            (120 if result.get('recharge_at') else 0))
+        result['discharge_end_at'] = discharge_end(
+            battery_rows, result.get('discharge_at'), discharge_stop)
         result['display'] = list(cycle_values(result))
     return results
 

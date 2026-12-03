@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from datetime import datetime
 from pathlib import Path
-from battery_monitor import parse_zendure, household, energy_totals, BatteryMonitor, full_charge_days, battery_cycle, cycle_values
+from battery_monitor import parse_zendure, household, energy_totals, BatteryMonitor, full_charge_days, battery_cycle, cycle_values, discharge_end
 
 
 class BatteryTests(unittest.TestCase):
@@ -196,6 +196,66 @@ class BatteryCycleTests(unittest.TestCase):
         self.assertFalse(current['ongoing'])
         self.assertIsNone(current['discharge_at'])
         self.assertIsNone(current['discharge_seconds'])
+
+    def test_overnight_stop_stays_with_previous_day_after_idle_reconnect(self):
+        start = datetime(2026, 11, 30, 23, 50).timestamp()
+        last_discharge = datetime(2026, 12, 1, 2, 14).timestamp()
+        reconnect = datetime(2026, 12, 1, 6, 44).timestamp()
+        rows = [dict(timestamp=start+i, soc_pct=50, charge_w=0,
+                     discharge_w=150, ac_discharge_w=150)
+                for i in range(0, int(last_discharge-start)+1, 15)]
+        rows += [dict(timestamp=last_discharge+i, soc_pct=20, charge_w=0,
+                      discharge_w=0, ac_discharge_w=0)
+                 for i in range(15, 196, 15)]
+        rows += [dict(timestamp=reconnect+i, soc_pct=20, charge_w=0,
+                      discharge_w=0, ac_discharge_w=0)
+                 for i in range(0, 181, 15)]
+        report = full_charge_days(rows, [], [dict(timestamp=start, pv_w=100)], rows[-1]['timestamp'])
+        yesterday = next(day for day in report if day['date'] == '2026-11-30')
+        self.assertEqual(yesterday['discharge_end_at'], last_discharge)
+
+    def test_confirmed_discharge_end_is_not_replaced_by_a_later_idle_gap(self):
+        start = datetime(2026, 12, 1, 2, 10).timestamp()
+        rows = [dict(timestamp=start+i, charge_w=0,
+                     discharge_w=150 if i <= 240 else 0,
+                     ac_discharge_w=150 if i <= 240 else 0)
+                for i in range(0, 436, 15)]
+        rows += [dict(timestamp=start+4*3600+i, charge_w=0,
+                      discharge_w=0, ac_discharge_w=0)
+                 for i in range(0, 181, 15)]
+        self.assertEqual(discharge_end(rows, start, rows[-1]['timestamp']), start+240)
+
+    def test_discharge_stop_does_not_invent_an_end_after_a_gap(self):
+        start = datetime(2026, 12, 1, 2, 10).timestamp()
+        rows = [dict(timestamp=start+i, charge_w=0, discharge_w=150, ac_discharge_w=150)
+                for i in range(0, 241, 15)]
+        rows += [dict(timestamp=start+4*3600+i, charge_w=0, discharge_w=0, ac_discharge_w=0)
+                 for i in range(0, 181, 15)]
+        self.assertIsNone(discharge_end(rows, start, rows[-1]['timestamp']))
+
+    def test_new_observed_discharge_and_stop_replaces_prior_end(self):
+        start = datetime(2026, 12, 1, 2, 10).timestamp()
+        rows = [dict(timestamp=start+i, charge_w=0,
+                     discharge_w=150 if i <= 240 or 600 <= i <= 840 else 0,
+                     ac_discharge_w=150 if i <= 240 or 600 <= i <= 840 else 0)
+                for i in range(0, 1081, 15)]
+        self.assertEqual(discharge_end(rows, start, rows[-1]['timestamp']), start+840)
+
+    def test_daily_discharge_end_is_the_first_confirmed_recharge(self):
+        """A later restart must not replace the first end of the night cycle."""
+        t = datetime(2026, 9, 23, 12).timestamp()
+        rows = []
+        for offset in range(0, 2 * 3600 + 1, 15):
+            # One confirmed pause after one hour, followed by a new discharge
+            # which is still active at the last sample.
+            discharging = offset < 3600 or offset >= 3900
+            rows.append(dict(timestamp=t + offset, soc_pct=80,
+                             charge_w=0 if discharging else 200,
+                             discharge_w=200 if discharging else 0,
+                             ac_discharge_w=200 if discharging else 0))
+        report = full_charge_days(rows, [], [dict(timestamp=t, pv_w=300)], t + 7200)
+        self.assertIsNone(report[0]['full_at'])
+        self.assertEqual(report[0]['discharge_end_at'], t + 3585)
 
     def test_brief_discharge_not_an_event_and_missing_not_duration(self):
         t=1000

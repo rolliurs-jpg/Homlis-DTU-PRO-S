@@ -66,6 +66,18 @@ class DashboardDataTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             period_bounds("invalid", now)
 
+    def test_calendar_month_history_boundaries(self):
+        now = datetime(2026, 12, 3, 19, 0)
+        self.assertEqual(period_bounds('month:2026-11', now),
+                         (datetime(2026, 11, 1), datetime(2026, 12, 1)))
+        self.assertEqual(period_bounds('month:2026-12', now),
+                         (datetime(2026, 12, 1), now))
+        self.assertEqual(period_bounds('month:2024-02', now),
+                         (datetime(2024, 2, 1), datetime(2024, 3, 1)))
+        for invalid in ('month:2027-01', 'month:2026-13', 'month:2026-1', 'month:0000-01'):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                period_bounds(invalid, now)
+
     def test_classic_installation_keeps_house_consumption(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -156,6 +168,9 @@ class DashboardDataTests(unittest.TestCase):
             with patch("dashboard_data.autostart_status", side_effect=OSError("unsupported")):
                 settings = DashboardData(Path(folder), config, FakeBattery()).settings()
         self.assertEqual(settings["autostart"], {"enabled": False, "computer": "Raspberry Pi"})
+        self.assertIs(settings["shelly"]["pv_reverse"], False)
+        self.assertIs(settings["shelly"]["grid_export_positive"], False)
+        self.assertIs(settings["shelly2"]["reverse"], False)
 
 
 if __name__ == "__main__":

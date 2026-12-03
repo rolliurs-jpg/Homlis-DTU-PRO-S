@@ -176,6 +176,9 @@ class _DashboardState extends State<Dashboard> {
   String? error;
   int selected = 0, generation = 0;
   String period = 'today', chartPeriod = 'today';
+  DateTime budgetMonth = DateTime(DateTime.now().year, DateTime.now().month);
+  String get budgetPeriod { final now = DateTime.now(); return budgetMonth.year == now.year && budgetMonth.month == now.month ? 'month' : 'month:${budgetMonth.year.toString().padLeft(4, '0')}-${budgetMonth.month.toString().padLeft(2, '0')}'; }
+  void changeBudgetMonth(int offset) { final next = DateTime(budgetMonth.year, budgetMonth.month + offset); final now = DateTime.now(); if (next.year < 2000 || next.isAfter(DateTime(now.year, now.month))) return; setState(() { budgetMonth = next; report = reportCache[budgetPeriod]; }); refresh(preferCache: true); }
   String? selectedCycleDay;
   String? chartError;
   bool chartLoading = false;
@@ -216,20 +219,20 @@ class _DashboardState extends State<Dashboard> {
     if (silent && (loading || requesting)) return;
     if (demo) { ++generation; requesting = false; final demoData = demoStatus(); updateTemperature(demoData); setState(() { status = demoData; statusReachable = true; report = demoReport(); battery = demoBattery(); settings = demoSettings(); settingsUpdated = DateTime.now(); error = null; loading = false; }); return; }
     if (address == null) return;
-    final ticket = ++generation, page = selected, selectedPeriod = period;
+    final ticket = ++generation, page = selected, selectedPeriod = period, selectedBudgetPeriod = budgetPeriod;
     requesting = true;
     if (!silent) setState(() { loading = true; error = null; });
     final client = SolarClient(address!);
     String? endpoint;
     var fetchedBattery = false;
     if (page == 1) endpoint = 'api/report?period=$selectedPeriod';
-    if (page == 2) endpoint = 'api/report?period=month';
+    if (page == 2 && !(silent && selectedBudgetPeriod != 'month' && reportCache[selectedBudgetPeriod] != null)) endpoint = 'api/report?period=$selectedBudgetPeriod';
     if (page == 3) endpoint = 'api/report?period=year';
     if (page == 4) {
       if (shouldFetchBattery(hasData: battery != null, updatedAt: batteryUpdated, now: DateTime.now(), silent: silent, preferCache: preferCache)) { endpoint = 'api/battery-full'; fetchedBattery = true; }
     }
     if (page == 6) endpoint = 'api/settings';
-    final requests = startDashboardRequests(client, endpoint: endpoint, timeout: page == 4 ? const Duration(seconds:90) : const Duration(seconds:25), cached: page == 4 ? battery : null);
+    final requests = startDashboardRequests(client, endpoint: endpoint, timeout: page == 4 ? const Duration(seconds:90) : page == 2 ? const Duration(seconds:60) : const Duration(seconds:25), cached: page == 4 ? battery : page == 2 ? reportCache[selectedBudgetPeriod] : null);
     try {
       final live = await requests.live;
       if (!mounted || ticket != generation) return;
@@ -248,7 +251,7 @@ class _DashboardState extends State<Dashboard> {
       }
       final other = result.data;
       setState(() {
-        if (page >= 1 && page <= 3) { report = other; if (other != null) reportCache[page == 1 ? selectedPeriod : page == 2 ? 'month' : 'year'] = other; }
+        if (page >= 1 && page <= 3) { report = other; if (other != null) reportCache[page == 1 ? selectedPeriod : page == 2 ? selectedBudgetPeriod : 'year'] = other; }
         if (page == 4) { battery = other; if (fetchedBattery) batteryUpdated = DateTime.now(); }
         if (page == 6) { settings = other; settingsUpdated = DateTime.now(); }
         loading = false; error = null;
@@ -272,7 +275,7 @@ class _DashboardState extends State<Dashboard> {
     } finally { pollingLive = false; }
   }
 
-  void select(int index) { setState(() { selected = index; report = index == 1 ? reportCache[period] : index == 2 ? reportCache['month'] : index == 3 ? reportCache['year'] : null; }); refresh(preferCache: true); }
+  void select(int index) { setState(() { selected = index; report = index == 1 ? reportCache[period] : index == 2 ? reportCache[budgetPeriod] : index == 3 ? reportCache['year'] : null; }); refresh(preferCache: true); }
   List get displayedChartHistory => chartPeriod == 'today'
       ? (status?['history'] is List ? status!['history'] as List : const [])
       : chartHistory ?? const [];
@@ -404,7 +407,7 @@ class _DashboardState extends State<Dashboard> {
       ]),
     ];
   }
-  List<Widget> budgetView() { final d=report??{}, b=d['billing'] is Map ? d['billing'] as Map : {}, month=monthYear(d['from_time']), start=shortDate(d['from_time']), end=shortDate(d['to_time']); return [if(start != null && end != null) info('Période : du $start au $end'), box(month == null ? 'Budget du mois' : 'Budget de $month', [row('Consommation maison', number(d['consumption_kwh'], 'kWh', decimals: 2)), row('Achat heures pleines', number(b['hp_kwh'], 'kWh', decimals: 2)), row('Achat heures creuses', number(b['hc_kwh'], 'kWh', decimals: 2)), row('Abonnement', number(d['subscription'], '€', decimals: 2)), row('Total', number(d['total_cost'], '€', decimals: 2))]), box('Solaire et batterie', [row('Production', number(d['production_kwh'], 'kWh', decimals: 2)), row('Injection', number(d['export_kwh'], 'kWh', decimals: 2)), row('Énergie locale', number(d['local_energy_kwh'], 'kWh', decimals: 2)), row('Charge batterie', number(d['battery_charge_kwh'], 'kWh', decimals: 2)), row('Décharge batterie', number(d['battery_discharge_kwh'], 'kWh', decimals: 2))])]; }
+  List<Widget> budgetView() { final d=report??{}, b=d['billing'] is Map ? d['billing'] as Map : {}, month=monthYear(budgetMonth.toIso8601String()), start=shortDate(d['from_time']), end=shortDate(d['to_time']), now=DateTime.now(), historical=budgetMonth.year != now.year || budgetMonth.month != now.month; return [Row(children: [IconButton(tooltip: 'Mois précédent', onPressed: () => changeBudgetMonth(-1), icon: const Icon(Icons.chevron_left)), Expanded(child: Center(child: Text(month ?? '', style: Theme.of(context).textTheme.titleLarge))), IconButton(tooltip: 'Mois suivant', onPressed: historical ? () => changeBudgetMonth(1) : null, icon: const Icon(Icons.chevron_right))]), if(historical) info('Historique selon les relevés disponibles. Les montants utilisent les tarifs actuellement enregistrés.'), if(start != null && end != null) info('Période : du $start au $end'), box(month == null ? 'Budget du mois' : 'Budget de $month', [row('Consommation maison', number(d['consumption_kwh'], 'kWh', decimals: 2), color: blue), row('Achat heures pleines', number(b['hp_kwh'], 'kWh', decimals: 2)), row('Achat heures creuses', number(b['hc_kwh'], 'kWh', decimals: 2)), row('Abonnement', number(d['subscription'], '€', decimals: 2)), row('Total', number(d['total_cost'], '€', decimals: 2), color: lavender)]), box('Solaire et batterie', [row('Production', number(d['production_kwh'], 'kWh', decimals: 2), color: green), row('Injection', number(d['export_kwh'], 'kWh', decimals: 2), color: gold), row('Énergie locale', number(d['local_energy_kwh'], 'kWh', decimals: 2), color: green), row('Charge batterie', number(d['battery_charge_kwh'], 'kWh', decimals: 2), color: green), row('Décharge batterie', number(d['battery_discharge_kwh'], 'kWh', decimals: 2), color: dischargeRed)])]; }
   List<Widget> annualView() {
     final d=report??{}, r=d['annual_real_readings'] is Map ? d['annual_real_readings'] as Map : {}, start=shortDate(r['start']), end=shortDate(r['as_of']) ?? shortDate(d['to_time']);
     final summary=calculateAnnualSummary(d,now:DateTime.now());
