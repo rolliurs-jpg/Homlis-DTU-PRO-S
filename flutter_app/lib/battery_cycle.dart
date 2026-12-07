@@ -1,8 +1,8 @@
 typedef CycleJson = Map<String, dynamic>;
 
 class CycleSummary {
-  const CycleSummary({required this.status, required this.explanation, required this.day, required this.full, required this.startSoc, required this.endSoc, required this.solarEnd, required this.dischargeStart, required this.dischargeEnd, required this.dischargeDuration, required this.durationLabel, required this.recharge, required this.chargeEnd, required this.surplus});
-  final String status, explanation, day, full, startSoc, endSoc, solarEnd, dischargeStart, dischargeEnd, dischargeDuration, durationLabel, recharge, chargeEnd, surplus;
+  const CycleSummary({required this.status, required this.explanation, required this.day, required this.full, required this.startSoc, required this.endSoc, required this.solarEnd, required this.dischargeStart, required this.dischargeEnd, required this.dischargeDuration, required this.durationLabel, required this.recharge, required this.chargeStart, required this.chargeEnd, required this.surplus});
+  final String status, explanation, day, full, startSoc, endSoc, solarEnd, dischargeStart, dischargeEnd, dischargeDuration, durationLabel, recharge, chargeStart, chargeEnd, surplus;
 }
 
 String cycleClock(dynamic seconds, String day) {
@@ -30,6 +30,7 @@ CycleSummary summarizeCycle(Map row, Map current, DateTime now) {
   final endLabel = end is num ? cycleClock(end, day) : start is num ? 'En attente' : '—';
   final chargeEnd = row['charge_end_at'];
   final chargeEndLabel = chargeEnd is num ? cycleClock(chargeEnd, day) : row['recharge_at'] is num ? 'En attente' : '—';
-  final explanation = charging ? 'La batterie se recharge actuellement. L’heure de début sera ajoutée après confirmation continue.' : noFull ? 'La batterie n’a pas atteint 100 %. Les périodes de charge et de décharge réellement mesurées restent affichées ; le surplus après plein ne s’applique pas.' : item(7) == '—' ? '' : item(7);
-  return CycleSummary(status: charging ? 'Bilan en cours · recharge active' : ongoing ? noFull ? 'Bilan en cours · sans plein' : 'Cycle en cours' : noFull ? 'Bilan journalier' : 'Cycle enregistré', explanation: explanation, day: day, full: noFull ? '—' : item(1), startSoc: soc(row['discharge_start_soc_pct']), endSoc: soc(row['discharge_end_soc_pct']), solarEnd: item(3), dischargeStart: already ? 'Dès minuit' : item(4), dischargeEnd: endLabel, dischargeDuration: item(5), durationLabel: discharging ? 'Temps en décharge en cours' : 'Temps de décharge cumulé', recharge: charging ? 'En cours' : item(6), chargeEnd: charging ? 'En cours' : chargeEndLabel, surplus: noFull ? 'Non applicable sans plein' : item(2));
+  final chargeStart = row['charge_start_at'] is num ? cycleClock(row['charge_start_at'], day) : '—';
+  final explanation = charging ? '' : noFull ? 'La batterie n’a pas atteint 100 %. Les périodes de charge et de décharge réellement mesurées restent affichées ; le surplus après plein ne s’applique pas.' : item(7) == '—' ? '' : item(7);
+  return CycleSummary(status: charging ? 'Bilan en cours · recharge active' : ongoing ? noFull ? 'Bilan en cours · sans plein' : 'Cycle en cours' : noFull ? 'Bilan journalier' : 'Cycle enregistré', explanation: explanation, day: day, full: noFull ? '—' : item(1), startSoc: soc(row['discharge_start_soc_pct']), endSoc: soc(row['discharge_end_soc_pct']), solarEnd: item(3), dischargeStart: already ? 'Dès minuit' : item(4), dischargeEnd: endLabel, dischargeDuration: item(5), durationLabel: discharging ? 'Temps en décharge en cours' : 'Temps de décharge cumulé', recharge: charging ? 'En cours' : item(6), chargeStart: row['charge_start_already_active'] == true ? 'Déjà en cours au premier relevé ($chargeStart)' : chargeStart, chargeEnd: charging ? 'En cours' : chargeEndLabel, surplus: noFull ? 'Non applicable sans plein' : item(2));
 }

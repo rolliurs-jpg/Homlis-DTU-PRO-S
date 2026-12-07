@@ -434,7 +434,7 @@ class _DashboardState extends State<Dashboard> {
         if (cycle == null) info(loading || requesting ? 'Chargement du bilan batterie…' : battery == null ? 'Bilan non chargé. Appuyez sur Actualiser pour réessayer.' : 'Aucun cycle enregistré.') else ...[
           DropdownButton<String>(isExpanded:true, value:cycle.day, items:days.map((d)=>DropdownMenuItem<String>(value:d['date'] as String, child:Text('${d['date']}${d['ongoing'] == true ? ' · en cours' : ''}'))).toList(), onChanged:(value)=>setState(()=>selectedCycleDay=value)),
           info(cycle.status), if (cycle.explanation.isNotEmpty) info(cycle.explanation),
-          row('Niveau au début de la décharge', cycle.startSoc), row('Batterie prend le relais', cycle.dischargeStart), row('Fin de décharge batterie', cycle.dischargeEnd), row('Niveau à la fin de la décharge', cycle.endSoc), row(cycle.durationLabel, cycle.dischargeDuration), row('Fin solaire (< 10 W)', cycle.solarEnd), row('Recharge au prochain ensoleillement', cycle.recharge), row('Fin de charge batterie', cycle.chargeEnd),
+          row('Début de charge du jour', cycle.chargeStart), row('Niveau au début de la décharge', cycle.startSoc), row('Batterie prend le relais', cycle.dischargeStart), row('Fin de décharge batterie', cycle.dischargeEnd), row('Niveau à la fin de la décharge', cycle.endSoc), row(cycle.durationLabel, cycle.dischargeDuration), row('Fin solaire (< 10 W)', cycle.solarEnd), row('Recharge au prochain ensoleillement', cycle.recharge), row('Fin de charge batterie', cycle.chargeEnd),
           info('Fin solaire confirmée après 30 min ; arrêt de décharge confirmé après 2 min. Pauses et trous exclus de la durée.'),
           row('Surplus après plein', cycle.surplus),
         ],

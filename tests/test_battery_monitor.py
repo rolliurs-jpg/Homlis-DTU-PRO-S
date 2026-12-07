@@ -156,6 +156,28 @@ class FullChargeTests(unittest.TestCase):
 
 
 class BatteryCycleTests(unittest.TestCase):
+    def test_charge_du_jour_et_recharge_du_cycle_precedent(self):
+        previous = datetime(2026, 12, 6, 20).timestamp()
+        morning = datetime(2026, 12, 7, 8, 28).timestamp()
+        rows = [dict(timestamp=previous+i, soc_pct=50-i/600, charge_w=0,
+                     discharge_w=150, ac_discharge_w=150) for i in range(0, 721, 15)]
+        rows += [dict(timestamp=morning+i, soc_pct=21, charge_w=300,
+                      discharge_w=0, ac_discharge_w=0) for i in range(0, 301, 15)]
+        pv = [dict(timestamp=previous, pv_w=100), dict(timestamp=morning, pv_w=100)]
+        report = full_charge_days(rows, [], pv, morning+300)
+        by_day = {row['date']: row for row in report}
+        self.assertEqual(by_day['2026-12-06']['recharge_at'], morning)
+        self.assertEqual(by_day['2026-12-07']['charge_start_at'], morning)
+        self.assertTrue(by_day['2026-12-07']['charge_start_already_active'])
+
+    def test_charge_non_confirmee_ou_avec_lacune(self):
+        from battery_monitor import daily_charge_start
+        t = datetime(2026, 12, 7, 8).timestamp()
+        def row(offset):
+            return dict(timestamp=t+offset, charge_w=100, discharge_w=0)
+        self.assertEqual(daily_charge_start([row(0), row(30), row(90), row(120)]), (None, False))
+        self.assertEqual(daily_charge_start([row(i) for i in range(0, 121, 30)]), (t, True))
+
     def test_discharge_is_reported_even_when_full_was_before_monitoring(self):
         from datetime import datetime
         t = datetime(2026, 9, 23, 18).timestamp()

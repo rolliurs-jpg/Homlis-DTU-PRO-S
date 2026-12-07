@@ -296,6 +296,26 @@ def charge_end(rows, start, stop):
     return confirmed
 
 
+def daily_charge_start(rows):
+    """Première charge confirmée du jour, sans extrapoler les lacunes."""
+    candidate = previous = None
+    first = rows[0]['timestamp'] if rows else None
+    for row in rows:
+        t = row['timestamp']
+        charge, discharge = number(row.get('charge_w')), number(row.get('discharge_w'))
+        if previous is not None and (t <= previous or t - previous > 45):
+            candidate = None
+        if charge is not None and discharge is not None and charge - discharge > 20:
+            if candidate is None:
+                candidate = t
+            if t - candidate >= 120:
+                return candidate, candidate == first
+        else:
+            candidate = None
+        previous = t
+    return None, False
+
+
 def solar_end(rows, start, stop):
     """Return a confirmed production end for a day, independently of SOC."""
     active = False
@@ -413,6 +433,8 @@ def full_charge_days(battery_rows, grid_rows, pv_rows, now):
         result = dict(date=day.isoformat(), full_at=full, already_full=entry['already_full'],
                       end_at=None, export_kwh=None, coverage_s=0.0, period_s=0.0,
                       ongoing=day == datetime.fromtimestamp(now).date())
+        result['charge_start_at'], result['charge_start_already_active'] = daily_charge_start(
+            window(battery_rows, battery_stamps, start, stop))
         # Solar production belongs to the calendar day, not only to days when
         # the battery happened to reach 100 %.  This keeps a cloudy day's
         # solar-end time useful without inventing a "surplus after full".
