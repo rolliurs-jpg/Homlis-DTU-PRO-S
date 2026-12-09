@@ -81,7 +81,6 @@ SAV_CONFIRMATION_REQUEST = (
     "DEMANDE AU SAV HOYMILES — Merci de confirmer la réception de ce fichier, "
     "d'indiquer le résultat de votre analyse des mesures DTU / DDSU / Linky, "
     "et de préciser toute correction, action ou réglage appliqué. "
-    "Réponse demandée à : rolli.urs@free.fr"
 )
 SENSITIVE_DTU_FIELD = re.compile(
     r"(?:pass(?:word|phrase)?|pwd|psk|wifi[_-]?(?:key|password|passphrase)|"

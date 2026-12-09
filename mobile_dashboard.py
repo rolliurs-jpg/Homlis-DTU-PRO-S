@@ -171,13 +171,14 @@ function fullBatteryText(r){
 }
 
 function renderFullBattery(d){
+ if(d.pending){$('fullBatteryStatus').textContent=d.refresh_failed?'Bilan indisponible · nouvelle tentative automatique.':'Préparation du bilan batterie…';return;}
  const days=d.days||[],today=days.find(r=>r.ongoing);
  $('fullBatteryToday').style.whiteSpace='pre-line';
  $('fullBatteryToday').style.marginTop='10px';
  $('fullBatteryToday').textContent=today?fullBatteryText(today):'Aucun relevé batterie pour aujourd’hui.';
  $('fullBatteryHistory').style.whiteSpace='pre-line';
  $('fullBatteryHistory').textContent=days.filter(r=>!r.ongoing).map(fullBatteryText).join('\n\n')||'Pas encore de journée précédente enregistrée.';
- $('fullBatteryStatus').textContent=d.updated_at?'Bilan actualisé le '+new Date(d.updated_at).toLocaleString('fr-FR'):'';
+ $('fullBatteryStatus').textContent=(d.refresh_failed?'Actualisation indisponible · ':d.refreshing||d.stale?'Actualisation en cours · ':'')+(d.updated_at?'Bilan calculé le '+new Date(d.updated_at).toLocaleString('fr-FR'):'');
 }
 async function refreshFullBattery(){
  if($('fullBatteryCard').hidden||Date.now()-fullBatteryReceived<30000)return;
@@ -312,6 +313,11 @@ class MobileDashboard:
         self._battery_lock = threading.Lock()
         self._battery_cache = None
         self._battery_cache_time = 0
+        self._battery_refreshing = False
+        self._battery_refresh_failed = False
+        self._battery_stop = threading.Event()
+        self._battery_wakeup = threading.Event()
+        self._battery_worker = None
 
     def status_payload(self):
         """Build the private dashboard state once for all read-only clients."""
@@ -363,7 +369,10 @@ class MobileDashboard:
                             )
                         else:
                             period = parse_qs(urlparse(self.path).query).get('period',['today'])[0]
-                            report = dashboard.data_service.report(period)
+                            query = parse_qs(urlparse(self.path).query)
+                            report = (dashboard.data_service.annual_snapshot()
+                                      if path == '/api/report' and period == 'year' and query.get('summary') == ['1']
+                                      else dashboard.data_service.report(period))
                         if path == '/report.csv':
                             out=StringIO();writer=csv.writer(out,delimiter=';')
                             writer.writerow(['Date','Production mesurée W','Maison W','Achat W','Injection W','Charge batterie W','Décharge batterie W'])
@@ -384,6 +393,9 @@ class MobileDashboard:
                         self.send_error(503, "Battery history temporarily unavailable")
                         return
                     if path.endswith('.csv'):
+                        if report.get('pending') or report.get('stale'):
+                            self.send_error(503, "Battery report is being refreshed")
+                            return
                         out = StringIO()
                         writer = csv.writer(out, delimiter=';')
                         writer.writerow(CYCLE_HEADINGS)
@@ -505,22 +517,70 @@ class MobileDashboard:
             self._server.daemon_threads = True
             self._thread = threading.Thread(target=self._server.serve_forever, name="mobile-dashboard", daemon=True)
             self._thread.start()
+            self._start_battery_worker()
+            if self.data_service is not None:
+                self.data_service.start_annual_worker()
             return True
         except OSError as exc:
             self.error = str(exc)
             return False
 
+    def _calculate_battery_report(self):
+        rows = self.battery_report() if self.battery_report else []
+        for row in rows:
+            for source, target in [('full_at', 'full_time'), ('end_at', 'end_time')]:
+                row[target] = datetime.fromtimestamp(row[source]).strftime('%H:%M:%S') if row[source] is not None else None
+        return {'days': rows, 'updated_at': datetime.now().isoformat(timespec='seconds')}
+
+    def _start_battery_worker(self):
+        if self._battery_worker is not None:
+            return
+        self._battery_stop.clear()
+        def run():
+            while not self._battery_stop.is_set():
+                with self._battery_lock:
+                    self._battery_refreshing = True
+                try:
+                    report = self._calculate_battery_report()
+                    with self._battery_lock:
+                        self._battery_cache = report
+                        self._battery_cache_time = time.monotonic()
+                        self._battery_refresh_failed = False
+                except Exception:
+                    with self._battery_lock:
+                        self._battery_refresh_failed = True
+                finally:
+                    with self._battery_lock:
+                        self._battery_refreshing = False
+                while not self._battery_stop.is_set():
+                    requested = self._battery_wakeup.wait(60)
+                    self._battery_wakeup.clear()
+                    if self._battery_stop.is_set():
+                        break
+                    with self._battery_lock:
+                        failed = self._battery_refresh_failed
+                    if requested or failed:
+                        break
+        self._battery_worker = threading.Thread(target=run, name='battery-report', daemon=True)
+        self._battery_worker.start()
+
     def get_battery_report(self):
+        if self._battery_worker is None:
+            with self._battery_lock:
+                if self._battery_cache is not None and time.monotonic()-self._battery_cache_time < 30:
+                    return deepcopy(self._battery_cache)
+                report = self._calculate_battery_report()
+                self._battery_cache, self._battery_cache_time = report, time.monotonic()
+                return deepcopy(report)
         with self._battery_lock:
-            if self._battery_cache is not None and time.monotonic()-self._battery_cache_time < 30:
-                return deepcopy(self._battery_cache)
-            rows = self.battery_report() if self.battery_report else []
-            for row in rows:
-                for source, target in [('full_at', 'full_time'), ('end_at', 'end_time')]:
-                    row[target] = datetime.fromtimestamp(row[source]).strftime('%H:%M:%S') if row[source] is not None else None
-            self._battery_cache = {'days': rows, 'updated_at': datetime.now().isoformat(timespec='seconds')}
-            self._battery_cache_time = time.monotonic()
-            return deepcopy(self._battery_cache)
+            report = deepcopy(self._battery_cache) if self._battery_cache is not None else {'days': [], 'updated_at': None}
+            report['pending'] = self._battery_cache is None
+            report['refreshing'] = self._battery_refreshing
+            report['stale'] = self._battery_cache is not None and time.monotonic()-self._battery_cache_time >= 60
+            report['refresh_failed'] = self._battery_refresh_failed
+            if report['stale'] and not self._battery_refreshing and not self._battery_refresh_failed:
+                self._battery_wakeup.set()
+            return report
 
     def update(self, current, history):
         safe_current = {key: (_clean_number(value) if key.endswith("_w") else value) for key, value in current.items()}
@@ -534,6 +594,10 @@ class MobileDashboard:
             self._payload = {"current": safe_current, "history": safe_history}
 
     def stop(self):
+        self._battery_stop.set()
+        self._battery_wakeup.set()
+        if self.data_service is not None:
+            self.data_service.stop_annual_worker()
         if self._server is not None:
             self._server.shutdown()
             self._server.server_close()

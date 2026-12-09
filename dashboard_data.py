@@ -7,6 +7,7 @@ import sys
 import math
 import threading
 import time
+from copy import deepcopy
 from bisect import bisect_right
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -149,9 +150,67 @@ class DashboardData:
         self.base, self.config, self.battery = Path(base), config, battery
         self.lock = threading.Lock()
         self.cache = {}
+        self._annual_lock = threading.Lock()
+        self._annual_cache = None
+        self._annual_cache_time = 0
+        self._annual_refreshing = False
+        self._annual_refresh_failed = False
+        self._annual_stop = threading.Event()
+        self._annual_wakeup = threading.Event()
+        self._annual_worker = None
         self.esp_lock = threading.Lock()
         self.esp_cache = None
         self.esp_checked = 0
+
+    def start_annual_worker(self):
+        def run():
+            while not self._annual_stop.is_set():
+                with self._annual_lock:
+                    self._annual_refreshing = True
+                try:
+                    result = self._report('year', datetime.now())
+                    result.pop('history', None)
+                    with self._annual_lock:
+                        self._annual_cache = result
+                        self._annual_cache_time = time.monotonic()
+                        self._annual_refresh_failed = False
+                except Exception:
+                    with self._annual_lock:
+                        self._annual_refresh_failed = True
+                finally:
+                    with self._annual_lock:
+                        self._annual_refreshing = False
+                while not self._annual_stop.is_set():
+                    requested = self._annual_wakeup.wait(60)
+                    self._annual_wakeup.clear()
+                    if self._annual_stop.is_set():
+                        break
+                    with self._annual_lock:
+                        failed = self._annual_refresh_failed
+                    if requested or failed:
+                        break
+        with self._annual_lock:
+            if self._annual_worker is not None:
+                return
+            self._annual_stop.clear()
+            self._annual_worker = threading.Thread(target=run, name='annual-report', daemon=True)
+            self._annual_worker.start()
+
+    def stop_annual_worker(self):
+        self._annual_stop.set()
+        self._annual_wakeup.set()
+
+    def annual_snapshot(self):
+        self.start_annual_worker()
+        with self._annual_lock:
+            report = deepcopy(self._annual_cache) if self._annual_cache is not None else {}
+            report['pending'] = self._annual_cache is None
+            report['refreshing'] = self._annual_refreshing
+            report['stale'] = self._annual_cache is not None and (time.monotonic()-self._annual_cache_time >= 60 or str(report.get('to_time', ''))[:10] != datetime.now().date().isoformat())
+            report['refresh_failed'] = self._annual_refresh_failed
+            if report['stale'] and not self._annual_refreshing and not self._annual_refresh_failed:
+                self._annual_wakeup.set()
+            return report
 
     def report(self, period='today'):
         with self.lock:

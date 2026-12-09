@@ -184,6 +184,7 @@ class _DashboardState extends State<Dashboard> {
   bool chartLoading = false;
   List? chartHistory;
   Json? status, report, battery, settings;
+  Json? annualReportState;
   final Map<String, Json> reportCache = {};
   final ValueNotifier<double?> liveTemperature = ValueNotifier<double?>(null);
   void updateTemperature(Json? data) { final value = data?['raspberry_temperature_c']; liveTemperature.value = value is num && value.isFinite ? value.toDouble() : null; }
@@ -211,13 +212,13 @@ class _DashboardState extends State<Dashboard> {
     final prefs = await SharedPreferences.getInstance(); await prefs.setString('dashboard_url', uri.toString());
     if (!mounted) return;
     updateTemperature(null);
-    setState(() { address = uri; demo = false; status = null; statusReachable = false; report = null; reportCache.clear(); battery = null; batteryUpdated = null; settings = null; settingsUpdated = null; chartPeriod = 'today'; chartHistory = null; chartError = null; });
+    setState(() { address = uri; demo = false; status = null; statusReachable = false; report = null; annualReportState = null; reportCache.clear(); battery = null; batteryUpdated = null; settings = null; settingsUpdated = null; chartPeriod = 'today'; chartHistory = null; chartError = null; });
     refresh();
   }
 
   Future<void> refresh({bool silent = false, bool preferCache = false}) async {
     if (silent && (loading || requesting)) return;
-    if (demo) { ++generation; requesting = false; final demoData = demoStatus(); updateTemperature(demoData); setState(() { status = demoData; statusReachable = true; report = demoReport(); battery = demoBattery(); settings = demoSettings(); settingsUpdated = DateTime.now(); error = null; loading = false; }); return; }
+    if (demo) { ++generation; requesting = false; final demoData = demoStatus(); updateTemperature(demoData); setState(() { status = demoData; statusReachable = true; report = demoReport(); annualReportState = null; battery = demoBattery(); settings = demoSettings(); settingsUpdated = DateTime.now(); error = null; loading = false; }); return; }
     if (address == null) return;
     final ticket = ++generation, page = selected, selectedPeriod = period, selectedBudgetPeriod = budgetPeriod;
     requesting = true;
@@ -227,7 +228,7 @@ class _DashboardState extends State<Dashboard> {
     var fetchedBattery = false;
     if (page == 1) endpoint = 'api/report?period=$selectedPeriod';
     if (page == 2 && !(silent && selectedBudgetPeriod != 'month' && reportCache[selectedBudgetPeriod] != null)) endpoint = 'api/report?period=$selectedBudgetPeriod';
-    if (page == 3) endpoint = 'api/report?period=year';
+    if (page == 3) endpoint = 'api/report?period=year&summary=1';
     if (page == 4) {
       if (shouldFetchBattery(hasData: battery != null, updatedAt: batteryUpdated, now: DateTime.now(), silent: silent, preferCache: preferCache)) { endpoint = 'api/battery-full'; fetchedBattery = true; }
     }
@@ -251,8 +252,14 @@ class _DashboardState extends State<Dashboard> {
       }
       final other = result.data;
       setState(() {
-        if (page >= 1 && page <= 3) { report = other; if (other != null) reportCache[page == 1 ? selectedPeriod : page == 2 ? selectedBudgetPeriod : 'year'] = other; }
-        if (page == 4) { battery = other; if (fetchedBattery) batteryUpdated = DateTime.now(); }
+        if (page == 3) annualReportState = other;
+        if (page >= 1 && page <= 3 && !(page == 3 && other?['pending'] == true)) { report = other; if (other != null) reportCache[page == 1 ? selectedPeriod : page == 2 ? selectedBudgetPeriod : 'year'] = other; }
+        if (page == 4) {
+          if (other?['pending'] == true && battery != null && (battery?['days'] as List?)?.isNotEmpty == true) {
+            battery = {...battery!, 'pending': true, 'refreshing': other?['refreshing'], 'refresh_failed': other?['refresh_failed']};
+          } else { battery = other; }
+          if (fetchedBattery) batteryUpdated = other?['pending'] == true || other?['refreshing'] == true || other?['stale'] == true || other?['refresh_failed'] == true ? null : DateTime.tryParse('${other?['updated_at'] ?? ''}') ?? DateTime.now();
+        }
         if (page == 6) { settings = other; settingsUpdated = DateTime.now(); }
         loading = false; error = null;
       });
@@ -409,10 +416,14 @@ class _DashboardState extends State<Dashboard> {
   }
   List<Widget> budgetView() { final d=report??{}, b=d['billing'] is Map ? d['billing'] as Map : {}, month=monthYear(budgetMonth.toIso8601String()), start=shortDate(d['from_time']), end=shortDate(d['to_time']), now=DateTime.now(), historical=budgetMonth.year != now.year || budgetMonth.month != now.month; return [Row(children: [IconButton(tooltip: 'Mois précédent', onPressed: () => changeBudgetMonth(-1), icon: const Icon(Icons.chevron_left)), Expanded(child: Center(child: Text(month ?? '', style: Theme.of(context).textTheme.titleLarge))), IconButton(tooltip: 'Mois suivant', onPressed: historical ? () => changeBudgetMonth(1) : null, icon: const Icon(Icons.chevron_right))]), if(historical) info('Historique selon les relevés disponibles. Les montants utilisent les tarifs actuellement enregistrés.'), if(start != null && end != null) info('Période : du $start au $end'), box(month == null ? 'Budget du mois' : 'Budget de $month', [row('Consommation maison', number(d['consumption_kwh'], 'kWh', decimals: 2), color: blue), row('Achat heures pleines', number(b['hp_kwh'], 'kWh', decimals: 2)), row('Achat heures creuses', number(b['hc_kwh'], 'kWh', decimals: 2)), row('Abonnement', number(d['subscription'], '€', decimals: 2)), row('Total', number(d['total_cost'], '€', decimals: 2), color: lavender)]), box('Solaire et batterie', [row('Production', number(d['production_kwh'], 'kWh', decimals: 2), color: green), row('Injection', number(d['export_kwh'], 'kWh', decimals: 2), color: gold), row('Énergie locale', number(d['local_energy_kwh'], 'kWh', decimals: 2), color: green), row('Charge batterie', number(d['battery_charge_kwh'], 'kWh', decimals: 2), color: green), row('Décharge batterie', number(d['battery_discharge_kwh'], 'kWh', decimals: 2), color: dischargeRed)])]; }
   List<Widget> annualView() {
+    final pending = annualReportState?['pending'] == true;
+    final failed = annualReportState?['refresh_failed'] == true;
+    if (report == null && (pending || loading || requesting)) return [info(failed ? 'Bilan annuel temporairement indisponible. Nouvelle tentative automatique.' : 'Préparation du bilan annuel…')];
     final d=report??{}, r=d['annual_real_readings'] is Map ? d['annual_real_readings'] as Map : {}, start=shortDate(r['start']), end=shortDate(r['as_of']) ?? shortDate(d['to_time']);
     final summary=calculateAnnualSummary(d,now:DateTime.now());
     final batteryStart=shortDate(r['battery_start']);
     return [
+      if(failed) info('Actualisation indisponible · dernier bilan conservé${dateAndTime(d['updated_at']) != null ? ' du ${dateAndTime(d['updated_at'])}' : ''}.') else if(pending || annualReportState?['refreshing'] == true || annualReportState?['stale'] == true) info('Actualisation du bilan annuel en cours${dateAndTime(d['updated_at']) != null ? ' · bilan du ${dateAndTime(d['updated_at'])}' : ''}.'),
       info(start != null ? 'Relevés cumulés depuis le $start${end != null ? ' jusqu’au $end' : ''}.' : 'Période des relevés annuels non renseignée.'),
       box('EDF · achats et coût', [row('Achat EDF total · HP + HC',number(summary.importKwh,'kWh',decimals:2),color:gold),row('Achat heures pleines',number(r['hp_kwh'],'kWh',decimals:2)),row('Achat heures creuses',number(r['hc_kwh'],'kWh',decimals:2)),row('Coût énergie · hors abonnement',number(summary.energyCost,'€',decimals:2)),row('Abonnement sur la période',number(summary.subscription,'€',decimals:2)),row('Coût EDF global · abonnement inclus',number(summary.totalCost,'€',decimals:2),color:gold)]),
       box('Solaire · production et économies', [row('Production solaire',number(r['production_kwh'],'kWh',decimals:2)),row('Injection EDF',number(r['export_kwh'],'kWh',decimals:2)),row('Charge batterie',number(r['battery_charge_kwh'],'kWh',decimals:2)),row('Décharge batterie',number(r['battery_discharge_kwh'],'kWh',decimals:2)),row('Économie batterie · 0,20 €/kWh',number(summary.batterySaving,'€',decimals:2)),row('Économie solaire + batterie',number(summary.solarSaving,'€',decimals:2),color:green)]),
@@ -429,7 +440,8 @@ class _DashboardState extends State<Dashboard> {
       BatteryLevelCard(current: current, connected: statusReachable || demo),
       box('Batterie en direct', batteryFlowRows(current)),
       box('Du plein au lendemain', [
-        if (cycle == null) info(loading || requesting ? 'Chargement du bilan batterie…' : battery == null ? 'Bilan non chargé. Appuyez sur Actualiser pour réessayer.' : 'Aucun cycle enregistré.') else ...[
+        if (battery?['refresh_failed'] == true) info(cycle == null ? 'Bilan temporairement indisponible. Nouvelle tentative automatique.' : 'Actualisation du bilan indisponible ; les dernières données reçues restent affichées.') else if (battery?['pending'] == true && cycle != null) info('Recalcul du bilan en cours ; les dernières données restent affichées.') else if ((battery?['stale'] == true || battery?['refreshing'] == true) && cycle != null) info('Actualisation du bilan en cours · données du ${dateAndTime(battery?['updated_at']) ?? 'dernier relevé'}.'),
+        if (cycle == null && battery?['refresh_failed'] != true) info(loading || requesting || battery?['pending'] == true ? 'Préparation du bilan batterie…' : battery == null ? 'Bilan non chargé. Appuyez sur Actualiser pour réessayer.' : 'Aucun cycle enregistré.') else if (cycle != null) ...[
           DropdownButton<String>(isExpanded:true, value:cycle.day, items:days.map((d)=>DropdownMenuItem<String>(value:d['date'] as String, child:Text('${d['date']}${d['ongoing'] == true ? ' · en cours' : ''}'))).toList(), onChanged:(value)=>setState(()=>selectedCycleDay=value)),
           info(cycle.status), if (cycle.explanation.isNotEmpty) info(cycle.explanation),
           row('Début de charge du jour', cycle.chargeStart), row('Niveau au début de la charge', cycle.chargeStartSoc), row('Fin de charge batterie', cycle.chargeEnd), row('Niveau au début de la décharge', cycle.startSoc), row('Batterie prend le relais', cycle.dischargeStart), row('Fin de décharge batterie', cycle.dischargeEnd), row('Niveau à la fin de la décharge', cycle.endSoc), row(cycle.durationLabel, cycle.dischargeDuration), row('Fin solaire (< 10 W)', cycle.solarEnd), row('Recharge au prochain ensoleillement', cycle.recharge),
