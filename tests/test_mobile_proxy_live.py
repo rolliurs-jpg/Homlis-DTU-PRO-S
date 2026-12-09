@@ -4,6 +4,16 @@ from urllib.request import urlopen
 from mobile_dashboard import MobileDashboard
 
 class LiveProxyStatusTests(unittest.TestCase):
+    def test_day_history_can_include_more_than_360_samples(self):
+        history = [{'timestamp': f'point-{i}', 'production_w': i} for i in range(720)]
+        server = MobileDashboard(max_history=100000)
+        server.update({}, history)
+        self.assertEqual(len(server._payload['history']), 720)
+        self.assertEqual(server._payload['history'][0]['timestamp'], 'point-0')
+        limited = MobileDashboard(max_history=360)
+        limited.update({}, history)
+        self.assertEqual(len(limited._payload['history']), 360)
+
     def test_proxy_updates_without_waiting_for_house_collection(self):
         server = MobileDashboard(host="127.0.0.1")
         server.port = 0

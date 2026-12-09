@@ -435,6 +435,8 @@ def full_charge_days(battery_rows, grid_rows, pv_rows, now):
                       ongoing=day == datetime.fromtimestamp(now).date())
         result['charge_start_at'], result['charge_start_already_active'] = daily_charge_start(
             window(battery_rows, battery_stamps, start, stop))
+        result['daily_charge_end_at'] = charge_end(
+            window(battery_rows, battery_stamps, start, stop), result['charge_start_at'], stop)
         # Solar production belongs to the calendar day, not only to days when
         # the battery happened to reach 100 %.  This keeps a cloudy day's
         # solar-end time useful without inventing a "surplus after full".
@@ -528,7 +530,8 @@ def full_charge_days(battery_rows, grid_rows, pv_rows, now):
             cycle_rows, result.get('recharge_at'), end)
         # A recorded event has an actual sample timestamp.  Only use that
         # sample's SOC; a distant reading can describe a different cycle.
-        for event, field in (('discharge_at', 'discharge_start_soc_pct'),
+        for event, field in (('charge_start_at', 'charge_start_soc_pct'),
+                             ('discharge_at', 'discharge_start_soc_pct'),
                              ('discharge_end_at', 'discharge_end_soc_pct')):
             stamp = result.get(event)
             sample = battery_by_timestamp.get(stamp)

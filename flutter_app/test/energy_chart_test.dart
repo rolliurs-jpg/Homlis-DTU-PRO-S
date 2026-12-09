@@ -4,6 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mon_solaire_mobile/energy_chart.dart';
 
 void main() {
+  test('la courbe conserve une production partielle disponible', () {
+    expect(energyValue({'production_w': null, 'display_production_w': 750, 'production_partial': true}, EnergySeries.production), 750);
+    expect(energyValue({'production_w': null, 'display_production_w': null}, EnergySeries.production), isNull);
+    expect(energyValue({'consumption_w': null, 'display_consumption_w': 520, 'consumption_partial': true}, EnergySeries.house), 520);
+  });
   test('les courbes utilisent les mesures et distinguent charge et décharge', () {
     final charging = {'production_w':250,'consumption_w':100,'import_w':20,'export_w':0,'battery_charge_w':80,'battery_discharge_w':0};
     final discharging = {'battery_charge_w':0,'battery_discharge_w':45};

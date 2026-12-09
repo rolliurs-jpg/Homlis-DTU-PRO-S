@@ -2,6 +2,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mon_solaire_mobile/battery_cycle.dart';
 
 void main() {
+  test('affiche le niveau mesuré au début de la charge', () {
+    final cycle = summarizeCycle({'date':'2026-12-08','charge_start_soc_pct':21}, {}, DateTime(2026,12,8));
+    expect(cycle.chargeStartSoc, '21 %');
+    final missing = summarizeCycle({'date':'2026-12-08','charge_start_soc_pct':null}, {}, DateTime(2026,12,8));
+    expect(missing.chargeStartSoc, '—');
+  });
+  test('affiche la fin de charge du jour sans plein ni recharge du cycle', () {
+    final start=DateTime(2026,12,7,8,28).millisecondsSinceEpoch/1000, end=DateTime(2026,12,7,15,10).millisecondsSinceEpoch/1000;
+    final cycle=summarizeCycle({'date':'2026-12-07','charge_start_at':start,'daily_charge_end_at':end}, {}, DateTime(2026,12,8));
+    expect(cycle.chargeEnd, '15:10');
+  });
   test('affiche la charge confirmée du jour pendant la recharge', () {
     final now=DateTime(2026,12,7,9), start=DateTime(2026,12,7,8,28).millisecondsSinceEpoch/1000;
     final cycle=summarizeCycle({'date':'2026-12-07','ongoing':true,'charge_start_at':start}, {'battery_timestamp':now.millisecondsSinceEpoch/1000,'battery_ac_charge_w':300}, now);

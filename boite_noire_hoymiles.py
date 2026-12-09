@@ -506,6 +506,7 @@ if MobileDashboard is not None and mobile_cfg.get("enabled", True):
     mobile_dashboard = MobileDashboard(
         host=mobile_cfg.get("host", "0.0.0.0"),
         port=mobile_cfg.get("port", 8765),
+        max_history=100000,
     )
     mobile_dashboard.monitoring = monitor.snapshot
     mobile_dashboard.proxy_snapshot = proxy_reader.snapshot
@@ -633,6 +634,8 @@ def mobile_point(index):
     if shelly_pv is not None and import_signed is not None:
         consumption = max(0.0, shelly_pv + import_signed)
     battery_row = battery_monitor.at(times[index].timestamp()) if equipment_enabled("battery") or equipment_enabled("shelly2") else {}
+    second = None
+    partial_house = None
     if equipment_enabled("battery") or equipment_enabled("shelly2"):
         second = battery_row.get("pv2_w") if equipment_enabled("shelly2") else None
         total_known = bool(CONFIG.get("production_complete", False))
@@ -643,6 +646,13 @@ def mobile_point(index):
         if not equipment_enabled("battery"):
             battery = {"ac_charge_w": 0.0, "ac_discharge_w": 0.0}
         consumption = household(shelly_pv, second, import_signed, battery, total_known)
+        if consumption is None and total_known and second is None and shelly_pv is not None and battery is not None:
+            partial_house = household(shelly_pv, 0.0, import_signed, battery, True)
+    display_production = production
+    partial_production = False
+    if production is None:
+        display_production = next((value for value in (shelly_pv, dtu_pv, finite_mobile_value(second)) if value is not None), None)
+        partial_production = display_production is not None
     return {
         "battery_enabled": equipment_enabled("battery"),
         "battery_soc_pct": battery_row.get("soc_pct"),
@@ -655,11 +665,26 @@ def mobile_point(index):
         "pv2_w": battery_row.get("pv2_w"),
         "timestamp": times[index].isoformat(timespec="seconds"),
         "production_w": production,
+        "display_production_w": display_production,
+        "production_partial": partial_production,
         "consumption_w": consumption,
+        "display_consumption_w": consumption if consumption is not None else partial_house,
+        "consumption_partial": consumption is None and partial_house is not None,
         "import_w": None if import_signed is None else max(0.0, import_signed),
         "export_w": None if import_signed is None else max(0.0, -import_signed),
         "linky_w": finite_mobile_value(linky_power[index]) if equipment_enabled("linky") else None,
     }
+
+
+def mobile_history_today(sample_times, point_at, now):
+    """Mesures du jour, avec une interruption visible si les relevés manquent."""
+    start = bisect_left(sample_times, now.replace(hour=0, minute=0, second=0, microsecond=0))
+    history = []
+    for index in range(start, len(sample_times)):
+        if index > start and (sample_times[index] - sample_times[index - 1]).total_seconds() > 180:
+            history.append({"timestamp": (sample_times[index - 1] + timedelta(seconds=1)).isoformat(timespec="seconds")})
+        history.append(point_at(index))
+    return history
 
 
 def publish_mobile_snapshot(dtu_state="waiting"):
@@ -700,10 +725,11 @@ def publish_mobile_snapshot(dtu_state="waiting"):
         })
         if equipment_enabled("battery") or equipment_enabled("shelly2"):
             current["production_source"] = "Total Shelly" if current["production_w"] is not None else "Production totale incomplète"
+            if current.get("production_partial"):
+                current["production_source"] = "Production partielle · une source indisponible"
             if current["consumption_w"] is None:
                 current["quality"] = "partial"
-        start = max(0, len(times) - 360)
-        history = [mobile_point(index) for index in range(start, len(times))]
+        history = mobile_history_today(times, mobile_point, datetime.now())
         current["hoymiles_proxy"] = proxy_snapshot
         simulation = surplus_controller.snapshot() if surplus_controller is not None else surplus_simulation.evaluate(current, datetime.now().timestamp())
         # Quand le DDSU Hoymiles pilote nativement les quatre panneaux maison,

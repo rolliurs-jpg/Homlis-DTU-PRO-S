@@ -193,17 +193,24 @@ class DashboardData:
                 # mais ne doit pas masquer l'énergie réellement vue par Shelly 1.
                 pv = (pv1+pv2 if pv1 is not None and pv2 is not None else
                       pv1 if pv1 is not None else pv2)
+                pv_partial = pv is not None and (not complete or pv1 is None or pv2 is None)
                 bflow = b if b.get('ac_charge_w') is not None and b.get('ac_discharge_w') is not None else None
                 if not enabled('battery'):
                     bflow = dict(ac_charge_w=0,ac_discharge_w=0)
                 consumption = household(pv1,pv2,grid,bflow,complete)
+                partial_house = (household(pv1,0.0,grid,bflow,True)
+                                 if consumption is None and complete and pv2 is None and pv1 is not None and bflow is not None else None)
             else:
                 pv1, pv2 = shelly_pv, None
                 pv = dtu_pv if dtu_pv is not None else shelly_pv
+                pv_partial = pv is not None and not complete
                 consumption = None if shelly_pv is None or grid is None else max(0.0, shelly_pv+grid)
+                partial_house = None
             points.append(dict(stamp=r['stamp'], timestamp=datetime.fromtimestamp(r['stamp']).isoformat(),
-                               production_w=pv, pv1_w=pv1, pv2_w=pv2,
+                               production_w=pv, production_partial=pv_partial, pv1_w=pv1, pv2_w=pv2,
                                consumption_w=consumption,
+                               display_consumption_w=consumption if consumption is not None else partial_house,
+                               consumption_partial=consumption is None and partial_house is not None,
                                import_w=None if grid is None else max(0,grid),
                                export_w=None if grid is None else max(0,-grid),
                                battery_charge_w=number(b.get('charge_w')),
@@ -322,7 +329,7 @@ class DashboardData:
         subscription = None if daily_fee is None else max(0,days)*daily_fee
         return dict(period=period, from_time=start_dt.isoformat(), to_time=end_dt.isoformat(),
                     updated_at=now.isoformat(timespec='seconds'), production_kwh=production,
-                    production_complete=complete, export_kwh=exported, pv_seconds=pv_seconds,
+                    production_complete=complete and not any(p['production_partial'] or p['production_w'] is None for p in points if start <= p['stamp'] <= end), export_kwh=exported, pv_seconds=pv_seconds,
                     grid_seconds=grid_seconds, billing=billing, energy_cost=energy_cost,
                     subscription=subscription, total_cost=None if energy_cost is None or subscription is None else energy_cost+subscription,
                     consumption_kwh=consumption, consumption_seconds=consumption_seconds,

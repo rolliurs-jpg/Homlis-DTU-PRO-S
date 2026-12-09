@@ -10,8 +10,8 @@ double? energyValue(dynamic sample, EnergySeries series) {
   if (sample is! Map) return null;
   double? val(String key) { final v = sample[key]; return v is num && v.isFinite ? v.toDouble() : null; }
   switch (series) {
-    case EnergySeries.production: return val('production_w');
-    case EnergySeries.house: return val('consumption_w');
+    case EnergySeries.production: return val('display_production_w') ?? val('production_w');
+    case EnergySeries.house: return val('display_consumption_w') ?? val('consumption_w');
     case EnergySeries.imported: return val('import_w');
     case EnergySeries.exported: return val('export_w');
     case EnergySeries.charge:
@@ -71,6 +71,8 @@ class _EnergyChartState extends State<EnergyChart> {
           Positioned.fill(child:CustomPaint(painter:_EnergyPainter(history,visible,cursor))),
           if(sample != null) Positioned(left:tooltipLeft,top:4,width:tooltipWidth,child:IgnorePointer(child:Container(key:const ValueKey('energy-tooltip'),padding:const EdgeInsets.symmetric(horizontal:8,vertical:5),decoration:BoxDecoration(color:const Color(0xf2091524),border:Border.all(color:const Color(0xff668099)),borderRadius:BorderRadius.circular(7)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[
             Text(historyTime(sample) ?? 'Heure inconnue',style:const TextStyle(fontSize:11,fontWeight:FontWeight.bold)),
+            if(sample is Map && sample['production_partial'] == true) const Text('Production partielle',style:TextStyle(fontSize:11,color:Color(0xffffd27a))),
+            if(sample is Map && sample['consumption_partial'] == true) const Text('Maison : estimation partielle',style:TextStyle(fontSize:11,color:Color(0xffffd27a))),
             for(final series in visible) if(energyValue(sample,series)!=null) Text('${seriesLabels[series]} : ${energyValue(sample,series)!.abs().round()} W',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:11,color:seriesColors[series])),
             if(!visible.any((series)=>energyValue(sample,series)!=null)) const Text('Mesures indisponibles',style:TextStyle(fontSize:11)),
           ])))),

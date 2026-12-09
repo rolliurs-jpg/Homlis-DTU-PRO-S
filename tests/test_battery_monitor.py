@@ -156,6 +156,36 @@ class FullChargeTests(unittest.TestCase):
 
 
 class BatteryCycleTests(unittest.TestCase):
+    def test_niveau_charge_correspond_au_releve_exact(self):
+        start = datetime(2026, 12, 8, 8, 27).timestamp()
+        rows = [dict(timestamp=start+i, soc_pct=21 if i == 0 else 22,
+                     charge_w=300, discharge_w=0, ac_discharge_w=0)
+                for i in range(0, 181, 15)]
+        result = full_charge_days(rows, [], [], start+180)[0]
+        self.assertEqual(result['charge_start_soc_pct'], 21)
+        rows[0]['soc_pct'] = None
+        result = full_charge_days(rows, [], [], start+180)[0]
+        self.assertIsNone(result['charge_start_soc_pct'])
+
+    def test_fin_de_charge_du_jour_sans_plein_ni_recharge_apres_decharge(self):
+        start = datetime(2026, 12, 7, 8, 28).timestamp()
+        rows = [dict(timestamp=start+i, soc_pct=50, charge_w=300 if i <= 600 else 0,
+                     discharge_w=0 if i <= 600 else 150,
+                     ac_discharge_w=0 if i <= 600 else 150)
+                for i in range(0, 1501, 15)]
+        report = full_charge_days(rows, [], [dict(timestamp=start, pv_w=100)], start+1500)[0]
+        self.assertIsNone(report['full_at'])
+        self.assertIsNone(report['recharge_at'])
+        self.assertEqual(report['charge_start_at'], start)
+        self.assertEqual(report['daily_charge_end_at'], start+600)
+
+    def test_fin_charge_du_jour_inconnue_si_arret_non_confirme(self):
+        start = datetime(2026, 12, 7, 8, 28).timestamp()
+        rows = [dict(timestamp=start+i, soc_pct=50, charge_w=300,
+                     discharge_w=0, ac_discharge_w=0) for i in range(0, 301, 15)]
+        report = full_charge_days(rows, [], [], start+300)[0]
+        self.assertIsNone(report['daily_charge_end_at'])
+
     def test_charge_du_jour_et_recharge_du_cycle_precedent(self):
         previous = datetime(2026, 12, 6, 20).timestamp()
         morning = datetime(2026, 12, 7, 8, 28).timestamp()

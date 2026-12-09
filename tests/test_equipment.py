@@ -94,6 +94,43 @@ class EquipmentTests(TestCase):
         self.assertIsNone(point['export_w'])
         self.assertEqual(point['linky_w'], 0)
 
+    def test_mobile_partial_production_is_display_only(self):
+        from battery_monitor import household
+        ns = self.namespace(True, True)
+        ns['CONFIG'].update(battery={'enabled': True}, shelly2={'enabled': True}, production_complete=True)
+        ns.update(times=[datetime(2026, 12, 7, 13)], ac_power=[700],
+                  shelly_a_power=[750], shelly_b_power=[-30], linky_power=[0],
+                  household=household, battery_monitor=Mock())
+        ns['battery_monitor'].at.return_value = {'pv2_w': None, 'ac_charge_w': 200, 'ac_discharge_w': 0}
+        point = ns['mobile_point'](0)
+        self.assertIsNone(point['production_w'])
+        self.assertEqual(point['display_production_w'], 750)
+        self.assertTrue(point['production_partial'])
+        self.assertIsNone(point['consumption_w'])
+        self.assertEqual(point['display_consumption_w'], 520)
+        self.assertTrue(point['consumption_partial'])
+        ns['battery_monitor'].at.return_value['pv2_w'] = 0
+        point = ns['mobile_point'](0)
+        self.assertEqual(point['production_w'], 750)
+        self.assertFalse(point['production_partial'])
+        ns['shelly_a_power'] = [float('nan')]
+        ns['ac_power'] = [float('nan')]
+        ns['battery_monitor'].at.return_value['pv2_w'] = None
+        point = ns['mobile_point'](0)
+        self.assertIsNone(point['display_production_w'])
+        self.assertFalse(point['production_partial'])
+
+    def test_mobile_history_starts_at_midnight_and_marks_gaps(self):
+        from bisect import bisect_left
+        ns = {'bisect_left': bisect_left, 'timedelta': timedelta}
+        functions(ns, 'mobile_history_today')
+        day = datetime(2026, 12, 9)
+        times = [day-timedelta(minutes=1), day, day+timedelta(minutes=1), day+timedelta(minutes=6)]
+        result = ns['mobile_history_today'](times, lambda i: {'timestamp': times[i].isoformat(), 'production_w': i}, day+timedelta(hours=10))
+        self.assertEqual(result[0]['timestamp'], day.isoformat())
+        self.assertEqual(len(result), 4)
+        self.assertNotIn('production_w', result[2])
+
     def test_other_settings_save_preserves_pending_equipment_choice(self):
         ns = self.namespace(True, True)
         with TemporaryDirectory() as directory:

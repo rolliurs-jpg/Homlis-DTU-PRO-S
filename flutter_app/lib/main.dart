@@ -358,7 +358,7 @@ class _DashboardState extends State<Dashboard> {
   List<Widget> direct() { final c = current; return [
     info(freshness()),
     if (c['surplus_simulation'] is Map) automationCard(c['surplus_simulation'] as Map),
-    box('La maison en direct', [row('Production solaire', number(c['production_w'], 'W'), color: green), row('Maison', number(c['consumption_w'], 'W'), color: blue), row('Acheté au réseau', number(c['import_w'], 'W')), row('Envoyé au réseau', number(c['export_w'], 'W'), color: gold)]),
+    box('La maison en direct', [row(c['production_partial'] == true ? 'Production solaire partielle' : 'Production solaire', number(c['display_production_w'] ?? c['production_w'], 'W'), color: green), if(c['production_partial'] == true) info('Une source de production est indisponible ; le total réel est inconnu.'), row(c['consumption_partial'] == true ? 'Maison · estimation partielle' : 'Maison', number(c['display_consumption_w'] ?? c['consumption_w'], 'W'), color: blue), if(c['consumption_partial'] == true) info('Calcul avec les panneaux mesurés ; la production du cabanon est inconnue.'), row('Acheté au réseau', number(c['import_w'], 'W')), row('Envoyé au réseau', number(c['export_w'], 'W'), color: gold)]),
     if (c['battery_enabled'] == true) box('Batterie', batteryFlowRows(c)),
     if (status?['history'] is List || chartPeriod == 'yesterday') box('Évolution des mesures', [EnergyChart(history:displayedChartHistory, period:chartPeriod, onPeriodChanged:changeChartPeriod, loading:chartLoading, periodError:chartError)]),
   ]; }
@@ -411,15 +411,13 @@ class _DashboardState extends State<Dashboard> {
   List<Widget> annualView() {
     final d=report??{}, r=d['annual_real_readings'] is Map ? d['annual_real_readings'] as Map : {}, start=shortDate(r['start']), end=shortDate(r['as_of']) ?? shortDate(d['to_time']);
     final summary=calculateAnnualSummary(d,now:DateTime.now());
-    final refStart=summary.referenceStart, refEnd=summary.referenceEnd;
-    final referencePeriod=refStart != null && refEnd != null ? '${shortDate(refStart.toIso8601String())} au ${shortDate(refEnd.toIso8601String())}' : null;
-    final batteryStart=shortDate(r['battery_start']), batteryEnd=shortDate(r['battery_end']);
+    final batteryStart=shortDate(r['battery_start']);
     return [
       info(start != null ? 'Relevés cumulés depuis le $start${end != null ? ' jusqu’au $end' : ''}.' : 'Période des relevés annuels non renseignée.'),
       box('EDF · achats et coût', [row('Achat EDF total · HP + HC',number(summary.importKwh,'kWh',decimals:2),color:gold),row('Achat heures pleines',number(r['hp_kwh'],'kWh',decimals:2)),row('Achat heures creuses',number(r['hc_kwh'],'kWh',decimals:2)),row('Coût énergie · hors abonnement',number(summary.energyCost,'€',decimals:2)),row('Abonnement sur la période',number(summary.subscription,'€',decimals:2)),row('Coût EDF global · abonnement inclus',number(summary.totalCost,'€',decimals:2),color:gold)]),
       box('Solaire · production et économies', [row('Production solaire',number(r['production_kwh'],'kWh',decimals:2)),row('Injection EDF',number(r['export_kwh'],'kWh',decimals:2)),row('Charge batterie',number(r['battery_charge_kwh'],'kWh',decimals:2)),row('Décharge batterie',number(r['battery_discharge_kwh'],'kWh',decimals:2)),row('Économie batterie · 0,20 €/kWh',number(summary.batterySaving,'€',decimals:2)),row('Économie solaire + batterie',number(summary.solarSaving,'€',decimals:2),color:green)]),
-      if(batteryStart != null && batteryEnd != null) info('Relevés batterie : du $batteryStart au $batteryEnd.'),
-      info(summary.solarSaving == null ? 'Économie indisponible : les relevés de référence, les tarifs ou les mesures nécessaires manquent.' : 'Calcul du tableau : coût de référence${referencePeriod != null ? ' ($referencePeriod)' : ''} moins coût EDF actuel, plus batterie restituée valorisée à 0,20 €/kWh. Les périodes peuvent être différentes.'),
+      if(batteryStart != null) info('Mise en service de la batterie : $batteryStart.'),
+      if(summary.solarSaving == null) info('Économie indisponible : les relevés de référence, les tarifs ou les mesures nécessaires manquent.'),
     ];
   }
   List<Widget> batteryView() {
@@ -434,7 +432,7 @@ class _DashboardState extends State<Dashboard> {
         if (cycle == null) info(loading || requesting ? 'Chargement du bilan batterie…' : battery == null ? 'Bilan non chargé. Appuyez sur Actualiser pour réessayer.' : 'Aucun cycle enregistré.') else ...[
           DropdownButton<String>(isExpanded:true, value:cycle.day, items:days.map((d)=>DropdownMenuItem<String>(value:d['date'] as String, child:Text('${d['date']}${d['ongoing'] == true ? ' · en cours' : ''}'))).toList(), onChanged:(value)=>setState(()=>selectedCycleDay=value)),
           info(cycle.status), if (cycle.explanation.isNotEmpty) info(cycle.explanation),
-          row('Début de charge du jour', cycle.chargeStart), row('Niveau au début de la décharge', cycle.startSoc), row('Batterie prend le relais', cycle.dischargeStart), row('Fin de décharge batterie', cycle.dischargeEnd), row('Niveau à la fin de la décharge', cycle.endSoc), row(cycle.durationLabel, cycle.dischargeDuration), row('Fin solaire (< 10 W)', cycle.solarEnd), row('Recharge au prochain ensoleillement', cycle.recharge), row('Fin de charge batterie', cycle.chargeEnd),
+          row('Début de charge du jour', cycle.chargeStart), row('Niveau au début de la charge', cycle.chargeStartSoc), row('Fin de charge batterie', cycle.chargeEnd), row('Niveau au début de la décharge', cycle.startSoc), row('Batterie prend le relais', cycle.dischargeStart), row('Fin de décharge batterie', cycle.dischargeEnd), row('Niveau à la fin de la décharge', cycle.endSoc), row(cycle.durationLabel, cycle.dischargeDuration), row('Fin solaire (< 10 W)', cycle.solarEnd), row('Recharge au prochain ensoleillement', cycle.recharge),
           info('Fin solaire confirmée après 30 min ; arrêt de décharge confirmé après 2 min. Pauses et trous exclus de la durée.'),
           row('Surplus après plein', cycle.surplus),
         ],
@@ -445,7 +443,7 @@ class _DashboardState extends State<Dashboard> {
   List<Widget> panelsView() {
     final readings = solarPanelReadings(current,DateTime.now(),connectionOk:error == null);
     Widget grid(Iterable<SolarPanelReading> panels) => GridView.count(crossAxisCount:2, mainAxisSpacing:10, crossAxisSpacing:10, mainAxisExtent:180, shrinkWrap:true, physics:const NeverScrollableScrollPhysics(), children:[for(final panel in panels) SolarPanelTile(reading:panel)]);
-    return [box('Panneaux solaires', [info('Maison · 4 panneaux'),grid(readings.where((p)=>p.group=='Maison')),info('Cabanon · 2 panneaux'),grid(readings.where((p)=>p.group=='Cabanon')),info('La puissance affichée est la production. Un tiret signifie que la mesure est indisponible. Si seule la production totale du cabanon est connue, sa répartition est indiquée comme estimée.')])];
+    return [box('Panneaux solaires', [info('Maison · 4 panneaux'),grid(readings.where((p)=>p.group=='Maison')),info('Cabanon · 2 panneaux'),grid(readings.where((p)=>p.group=='Cabanon')),if(readings.any((p)=>p.power == null)) info('Un tiret indique une mesure indisponible.')])];
   }
   List<Widget> devicesView() {
     if (settings == null) return [info(loading ? 'Chargement des équipements…' : 'État des équipements indisponible.')];
