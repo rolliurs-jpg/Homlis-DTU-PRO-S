@@ -5,11 +5,11 @@ Le bouton Alarmes surveille l’absence de mesures sur PC, Mac et dans le tablea
 
 > Suivi local du solaire Hoymiles : DTU Pro-S, Linky & Denky D4, Shelly Pro EM, HiFlow et batterie Zendure. Les mesures, historiques, alertes et la vue individuelle des six panneaux fonctionnent sans cloud. Toute régulation de surplus reste locale, optionnelle et ne doit jamais être combinée à la gestion des exportations Hoymiles/DDSU.
 
-[![Version](https://img.shields.io/badge/version-7.0.70-2563eb)](RELEASE_NOTES_7.0.70.md)
+[![Version](https://img.shields.io/badge/version-7.0.71-2563eb)](RELEASE_NOTES_7.0.71.md)
 [![Licence MIT](https://img.shields.io/badge/licence-MIT-16a34a)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab)](https://www.python.org/)
 
-[Site de Mon solaire](https://rolliurs-jpg.github.io/Homlis-DTU-PRO-S/) · [Installer le Raspberry Pi](https://github.com/rolliurs-jpg/Homlis-DTU-PRO-S/releases/download/v7.0.66/3-RASPBERRY-Hoymiles-7.0.66-INSTALLATEUR.tar.gz) · [Guide Raspberry Pi](raspberry-pi/README.md)
+[Site de Mon solaire](https://rolliurs-jpg.github.io/Homlis-DTU-PRO-S/) · [Installer le Raspberry Pi](https://github.com/rolliurs-jpg/Homlis-DTU-PRO-S/releases/download/v0.1.20-unifie/Mon-solaire-Raspberry-0.1.20-complet.tar.gz) · [Guide Raspberry Pi](raspberry-pi/README.md)
 
 Le dépôt contient tout ce qui est nécessaire pour reconstruire les
 installateurs publics ; les réglages, historiques et mots de passe de chaque
