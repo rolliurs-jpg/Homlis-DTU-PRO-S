@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'dart:io';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show ValueListenable, defaultTargetPlatform;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:intl/intl.dart';
 import 'equipment.dart';
 import 'energy_chart.dart';
 import 'battery_cycle.dart';
@@ -22,7 +24,11 @@ const blue = Color(0xff94baff);
 const dischargeRed = Color(0xffff8797);
 typedef Json = Map<String, dynamic>;
 
-void main() => runApp(const SolarApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await initializeDateFormatting();
+  runApp(const SolarApp());
+}
 
 Uri? validateAddress(String input) {
   final uri = Uri.tryParse(input.trim());
@@ -65,21 +71,20 @@ String surplusReason(Map control, Map current, DateTime now, {required bool conn
   return 'Régulation en attente : vérification des données en cours. Les réglages actuels sont conservés.';
 }
 
-const frenchMonths = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
-String? monthYear(dynamic value) {
+String deviceDateLocale() => WidgetsBinding.instance.platformDispatcher.locale.toString();
+String? monthYear(dynamic value, {String? locale}) {
   final date = DateTime.tryParse('${value ?? ''}');
-  return date == null ? null : '${frenchMonths[date.month - 1]} ${date.year}';
+  return date == null ? null : DateFormat.yMMMM(locale ?? deviceDateLocale()).format(date);
 }
-String? shortDate(dynamic value) {
+String? shortDate(dynamic value, {String? locale}) {
   final date = DateTime.tryParse('${value ?? ''}');
   if (date == null) return null;
-  return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+  return DateFormat.yMd(locale ?? deviceDateLocale()).format(date);
 }
-String? dateAndTime(dynamic value) {
+String? dateAndTime(dynamic value, {String? locale}) {
   final date = DateTime.tryParse('${value ?? ''}');
   if(date == null) return null;
-  final local=date.toLocal(), day=shortDate(local.toIso8601String());
-  return '$day ${local.hour.toString().padLeft(2,'0')}:${local.minute.toString().padLeft(2,'0')}';
+  return DateFormat.yMd(locale ?? deviceDateLocale()).add_jm().format(date.toLocal());
 }
 
 class SolarApp extends StatelessWidget {
@@ -175,6 +180,7 @@ class _DashboardState extends State<Dashboard> {
   bool demo = false, loading = false, requesting = false, statusReachable = false, pollingLive = false;
   String? error;
   int selected = 0, generation = 0;
+  int lastBilan = 1;
   String period = 'today', chartPeriod = 'today';
   DateTime budgetMonth = DateTime(DateTime.now().year, DateTime.now().month);
   String get budgetPeriod { final now = DateTime.now(); return budgetMonth.year == now.year && budgetMonth.month == now.month ? 'month' : 'month:${budgetMonth.year.toString().padLeft(4, '0')}-${budgetMonth.month.toString().padLeft(2, '0')}'; }
@@ -282,7 +288,7 @@ class _DashboardState extends State<Dashboard> {
     } finally { pollingLive = false; }
   }
 
-  void select(int index) { setState(() { selected = index; report = index == 1 ? reportCache[period] : index == 2 ? reportCache[budgetPeriod] : index == 3 ? reportCache['year'] : null; }); refresh(preferCache: true); }
+  void select(int index) { setState(() { selected = index; if (index >= 1 && index <= 3) lastBilan = index; report = index == 1 ? reportCache[period] : index == 2 ? reportCache[budgetPeriod] : index == 3 ? reportCache['year'] : null; }); refresh(preferCache: true); }
   List get displayedChartHistory => chartPeriod == 'today'
       ? (status?['history'] is List ? status!['history'] as List : const [])
       : chartHistory ?? const [];
@@ -311,10 +317,12 @@ class _DashboardState extends State<Dashboard> {
     if (age > 90) return 'Mesure ancienne · ${stamp.toLocal().toString().substring(0, 19)}';
     return 'Mesure reçue · ${stamp.toLocal().toString().substring(11, 19)}';
   }
+  bool get isMacApp => defaultTargetPlatform == TargetPlatform.macOS;
   @override Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('☀ Mon solaire'), actions: [
       IconButton(tooltip: 'Actualiser', onPressed: () => refresh(), icon: const Icon(Icons.refresh)),
       PopupMenuButton<String>(onSelected: (v) { if (v == 'address') changeAddress(); if (v == 'demo') { setState(() => demo = true); refresh(); } }, itemBuilder: (_) => [
+        if (!isMacApp) const PopupMenuItem(enabled: false, child: Text('Version mobile 0.1.19')),
         const PopupMenuItem(value: 'address', child: Text('Adresse du Raspberry')),
         const PopupMenuItem(value: 'demo', child: Text('Mode démonstration')),
       ]),
@@ -324,12 +332,11 @@ class _DashboardState extends State<Dashboard> {
       return Row(children: [
       Expanded(child:Column(children: [
       if (demo) banner('Démonstration · données fictives', gold),
-      if (address != null || demo) TemperatureBar(temperature: liveTemperature),
-      if (loading) const LinearProgressIndicator(),
-      if (loading) banner('Chargement des données…', blue),
+      if (loading) const LoadingNotice(),
       if (error != null) banner(error!, gold),
+      if (!isMacApp && selected >= 1 && selected <= 3) Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), child: Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 4, children: [for (var i = 1; i <= 3; i++) ChoiceChip(label: Text(pages[i]), selected: selected == i, onSelected: (_) => select(i))])),
       Expanded(child: Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:1050),child:address == null && !demo ? welcome() : RefreshIndicator(onRefresh: refresh, child: ListView(key: ValueKey(selected), padding: const EdgeInsets.all(16), children: [
-        Text(pages[selected], style: Theme.of(context).textTheme.headlineMedium?.copyWith(color: const Color(0xffedf4ff), fontWeight: FontWeight.w700, letterSpacing: -.5)), const SizedBox(height: 12),
+        Text(!isMacApp && selected >= 1 && selected <= 3 ? 'Bilans' : pages[selected], style: Theme.of(context).textTheme.headlineMedium?.copyWith(color: const Color(0xffedf4ff), fontWeight: FontWeight.w700, letterSpacing: -.5)), const SizedBox(height: 12),
         if (selected == 0) ...direct(),
         if (selected == 1) ...reportView(),
         if (selected == 2) ...budgetView(),
@@ -338,10 +345,18 @@ class _DashboardState extends State<Dashboard> {
         if (selected == 5) ...panelsView(),
         if (selected == 6) ...devicesView(),
       ]))))),
-      SafeArea(top: false, child: Wrap(key: const ValueKey('navigation-bas'), alignment: WrapAlignment.center, children: List.generate(pages.length, (i) => SizedBox(width: constraints.maxWidth / (wide ? 7 : 4), child: TextButton(onPressed: () => select(i), style: TextButton.styleFrom(foregroundColor: selected == i ? green : const Color(0xffa6bad1), backgroundColor: selected == i ? const Color(0xff163332) : Colors.transparent, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)), padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2)), child: Column(mainAxisSize: MainAxisSize.min, children: [Icon(icons[i], size: 19), Text(pages[i], maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11))])))))),
+      if (isMacApp) SafeArea(top: false, child: Row(key: const ValueKey('navigation-bas'), children: List.generate(wide ? pages.length : 5, (i) {
+        final more = !wide && i == 4;
+        final active = more ? selected >= 4 : selected == i;
+        return Expanded(child: TextButton(onPressed: more ? () => showMorePages(context) : () => select(i), style: TextButton.styleFrom(foregroundColor: active ? green : const Color(0xffa6bad1), backgroundColor: active ? const Color(0xff163332) : Colors.transparent, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)), padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2)), child: Column(mainAxisSize: MainAxisSize.min, children: [Icon(more ? Icons.more_horiz : icons[i], size: 19), Text(more ? 'Plus' : pages[i], maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11))])));
+      }))) else SafeArea(top: false, child: Row(key: const ValueKey('navigation-bas'), children: [
+        for (final item in [(0, 'Direct', Icons.home_outlined), (4, 'Batterie', Icons.battery_charging_full), (5, 'Panneaux', Icons.solar_power), (1, 'Bilans', Icons.calendar_month), (6, 'Équipements', Icons.settings)])
+          Expanded(child: TextButton(onPressed: () => select(item.$1 == 1 ? lastBilan : item.$1), style: TextButton.styleFrom(foregroundColor: (item.$1 == 1 ? selected >= 1 && selected <= 3 : selected == item.$1) ? green : const Color(0xffa6bad1), backgroundColor: (item.$1 == 1 ? selected >= 1 && selected <= 3 : selected == item.$1) ? const Color(0xff163332) : Colors.transparent, padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))), child: Column(mainAxisSize: MainAxisSize.min, children: [Icon(item.$3, size: 19), FittedBox(fit: BoxFit.scaleDown, child: Text(item.$2, maxLines: 1, style: const TextStyle(fontSize: 11)))]))),
+      ])),
     ]))]);
     }),
   );
+  void showMorePages(BuildContext context) => showModalBottomSheet<void>(context: context, showDragHandle: true, builder: (sheet) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [for (var i = 4; i < pages.length; i++) ListTile(leading: Icon(icons[i]), title: Text(pages[i]), selected: selected == i, onTap: () { Navigator.pop(sheet); select(i); })])));
   Widget banner(String text, Color color) => Container(width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), color: color.withValues(alpha: .14), child: Text(text, style: TextStyle(color: color)));
   Widget welcome() => Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.solar_power, size: 64, color: gold), const SizedBox(height: 20), const Text('Connectez votre Raspberry ou découvrez l’application en mode démonstration.', textAlign: TextAlign.center), const SizedBox(height: 18), FilledButton(onPressed: changeAddress, child: const Text('Adresse du Raspberry')), TextButton(onPressed: () { setState(() => demo = true); refresh(); }, child: const Text('Essayer la démonstration'))])));
   Widget box(String title, List<Widget> children) {
@@ -362,6 +377,7 @@ class _DashboardState extends State<Dashboard> {
     return [row('Niveau',number(c['battery_soc_pct'],'%')),row('Charge',number(c['battery_ac_charge_w'],'W'),color:charging,labelColor:charging),row('Décharge',number(c['battery_ac_discharge_w'],'W'),color:discharging,labelColor:discharging)];
   }
   Widget info(String text) => Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: Text(text, style: TextStyle(color: Colors.blueGrey[200])));
+  Widget details(String text) => Align(alignment: Alignment.centerLeft, child: TextButton.icon(onPressed: () => showDialog<void>(context: context, builder: (dialog) => AlertDialog(title: const Text('Informations'), content: SingleChildScrollView(child: Text(text)), actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Fermer'))])), icon: const Icon(Icons.info_outline, size: 18), label: const Text('Informations')));
   List<Widget> direct() { final c = current; return [
     info(freshness()),
     if (c['surplus_simulation'] is Map) automationCard(c['surplus_simulation'] as Map),
@@ -391,12 +407,27 @@ class _DashboardState extends State<Dashboard> {
   List<Widget> reportView() {
     final d=report??{}, billing=d['billing'] is Map ? d['billing'] as Map : {}, from=dateAndTime(d['from_time']), to=dateAndTime(d['to_time']);
     final productionNote=d['production_complete'] == true ? 'Total des installations mesurées' : d['production_complete'] == false ? 'Production partielle ou source unique' : 'État de la production indisponible';
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final previousDays = List.generate(5, (i) => DateTime(today.year, today.month, today.day - i - 2));
     return [
       if (loading && report != null) info('Dernier bilan chargé · actualisation en cours…'),
-      DropdownButton<String>(value:period,isExpanded:true,items:const [DropdownMenuItem(value:'today',child:Text('Aujourd’hui')),DropdownMenuItem(value:'yesterday',child:Text('Hier')),DropdownMenuItem(value:'week',child:Text('7 jours')),DropdownMenuItem(value:'month',child:Text('Ce mois')),DropdownMenuItem(value:'year',child:Text('Cette année'))],onChanged:(v){if(v!=null){setState((){period=v;report=reportCache[v];});refresh(preferCache: true);}}),
+      DropdownButton<String>(value:period,isExpanded:true,items:[const DropdownMenuItem(value:'today',child:Text('Aujourd’hui')),const DropdownMenuItem(value:'yesterday',child:Text('Hier')),const DropdownMenuItem(value:'week',child:Text('7 jours')), ...previousDays.map((day) { final date = day.toIso8601String().substring(0,10); return DropdownMenuItem(value:'day:$date',child:Text(shortDate(date) ?? date)); }),const DropdownMenuItem(value:'month',child:Text('Ce mois')),const DropdownMenuItem(value:'year',child:Text('Cette année'))],onChanged:(v){if(v!=null){setState((){period=v;report=reportCache[v];});refresh(preferCache: true);}}),
       if(from != null && to != null) info('Du $from au $to'),
+      if (period == 'week' && d['daily'] is List) ...[
+        info('Comparaison jour par jour · selon les relevés disponibles'),
+        for (final item in (d['daily'] as List).whereType<Map>()) box(shortDate(item['date']?.toString()) ?? 'Jour', [
+          row('Production solaire',number(item['production_kwh'],'kWh',decimals:2),color:green),
+          row('4 panneaux maison',number(item['production_maison_kwh'],'kWh',decimals:2)),
+          row('2 panneaux cabanon',number(item['production_cabanon_kwh'],'kWh',decimals:2)),
+          row('Consommation maison',number(item['consumption_kwh'],'kWh',decimals:2),color:blue),
+          row('Envoyé à EDF',number(item['export_kwh'],'kWh',decimals:2),color:gold),
+        ]),
+      ],
       box('Énergie',[
         row('Production solaire',number(d['production_kwh'],'kWh',decimals:2),color:green), info(productionNote),
+        row('4 panneaux maison',number(d['production_maison_kwh'],'kWh',decimals:2)),
+        row('2 panneaux cabanon',number(d['production_cabanon_kwh'],'kWh',decimals:2)),
         row('Consommation maison',number(d['consumption_kwh'],'kWh',decimals:2),color:blue),
         row('Envoyé à EDF',number(d['export_kwh'],'kWh',decimals:2),color:gold),
         row('Acheté à EDF',number(billing['import_kwh'],'kWh',decimals:2)), info('Achats calculés à partir des index Linky HP + HC.'),
@@ -410,7 +441,7 @@ class _DashboardState extends State<Dashboard> {
         info('Mesures AC, pas le niveau de batterie.'),
         row('Énergie chargée',number(d['battery_charge_kwh'],'kWh',decimals:2)),
         row('Énergie déchargée',number(d['battery_discharge_kwh'],'kWh',decimals:2)),
-        info(from != null && to != null ? 'Ces kWh sont calculés à partir des puissances mesurées entre le $from et le $to. Ils ne représentent pas la différence de pourcentage de la batterie ; les pauses et trous de mesure sont exclus.' : 'Ces kWh proviennent des puissances mesurées. Les pauses et trous de mesure sont exclus.'),
+        details(from != null && to != null ? 'Ces kWh sont calculés à partir des puissances mesurées entre le $from et le $to. Ils ne représentent pas la différence de pourcentage de la batterie ; les pauses et trous de mesure sont exclus.' : 'Ces kWh proviennent des puissances mesurées. Les pauses et trous de mesure sont exclus.'),
       ]),
     ];
   }
@@ -422,13 +453,25 @@ class _DashboardState extends State<Dashboard> {
     final d=report??{}, r=d['annual_real_readings'] is Map ? d['annual_real_readings'] as Map : {}, start=shortDate(r['start']), end=shortDate(r['as_of']) ?? shortDate(d['to_time']);
     final summary=calculateAnnualSummary(d,now:DateTime.now());
     final batteryStart=shortDate(r['battery_start']);
+    final comparison = r['edf_comparison'] is Map ? r['edf_comparison'] as Map : const {};
+    final comparisonDate = shortDate(comparison['through']);
+    final comparisonYear = comparison['reference_year'];
     return [
       if(failed) info('Actualisation indisponible · dernier bilan conservé${dateAndTime(d['updated_at']) != null ? ' du ${dateAndTime(d['updated_at'])}' : ''}.') else if(pending || annualReportState?['refreshing'] == true || annualReportState?['stale'] == true) info('Actualisation du bilan annuel en cours${dateAndTime(d['updated_at']) != null ? ' · bilan du ${dateAndTime(d['updated_at'])}' : ''}.'),
       info(start != null ? 'Relevés cumulés depuis le $start${end != null ? ' jusqu’au $end' : ''}.' : 'Période des relevés annuels non renseignée.'),
+      if (shortDate(r['import_from']) != null) info('Achats EDF depuis le ${shortDate(r['import_from'])}${dateAndTime(r['import_observed_at']) != null ? ' · dernier index ${dateAndTime(r['import_observed_at'])}' : ''}.'),
       box('EDF · achats et coût', [row('Achat EDF total · HP + HC',number(summary.importKwh,'kWh',decimals:2),color:gold),row('Achat heures pleines',number(r['hp_kwh'],'kWh',decimals:2)),row('Achat heures creuses',number(r['hc_kwh'],'kWh',decimals:2)),row('Coût énergie · hors abonnement',number(summary.energyCost,'€',decimals:2)),row('Abonnement sur la période',number(summary.subscription,'€',decimals:2)),row('Coût EDF global · abonnement inclus',number(summary.totalCost,'€',decimals:2),color:gold)]),
-      box('Solaire · production et économies', [row('Production solaire',number(r['production_kwh'],'kWh',decimals:2)),row('Injection EDF',number(r['export_kwh'],'kWh',decimals:2)),row('Charge batterie',number(r['battery_charge_kwh'],'kWh',decimals:2)),row('Décharge batterie',number(r['battery_discharge_kwh'],'kWh',decimals:2)),row('Économie batterie · 0,20 €/kWh',number(summary.batterySaving,'€',decimals:2)),row('Économie solaire + batterie',number(summary.solarSaving,'€',decimals:2),color:green)]),
+      box('Solaire · production et économies', [row('Production solaire',number(r['production_kwh'],'kWh',decimals:2)),row('Injection EDF',number(r['export_kwh'],'kWh',decimals:2)),row('Charge batterie',number(r['battery_charge_kwh'],'kWh',decimals:2)),row('Décharge batterie',number(r['battery_discharge_kwh'],'kWh',decimals:2)),row('Économie batterie · 0,20 €/kWh',number(summary.batterySaving,'€',decimals:2))]),
+      box('Comparaison EDF', [
+        if (comparisonDate != null && comparisonYear is int) ...[
+          info('Du 1er janvier au $comparisonDate, comparé à la même période en $comparisonYear.'),
+          row('Différence de facture', number(comparison['cost_reduction_eur'],'€',decimals:2), color:green),
+          row('Baisse des achats EDF', number(comparison['energy_reduction_kwh'],'kWh',decimals:0)),
+          if (comparison['estimated_periods'] is List && (comparison['estimated_periods'] as List).isNotEmpty) info('Certains relevés EDF ne proviennent pas de mesures directes.'),
+          details(comparison['calculation'] == 'closed_days_linky_edf' ? 'Comparaison actualisée au dernier jour complet. ${comparison['cost_note'] ?? ''} Elle ne mesure pas à elle seule l’économie solaire.' : 'Données EDF arrêtées à la date indiquée ; cette comparaison ne s’actualise pas encore automatiquement et ne mesure pas à elle seule l’économie solaire.'),
+        ] else info('Comparaison EDF non renseignée : les périodes de référence doivent être identiques.'),
+      ]),
       if(batteryStart != null) info('Mise en service de la batterie : $batteryStart.'),
-      if(summary.solarSaving == null) info('Économie indisponible : les relevés de référence, les tarifs ou les mesures nécessaires manquent.'),
     ];
   }
   List<Widget> batteryView() {
@@ -442,13 +485,13 @@ class _DashboardState extends State<Dashboard> {
       box('Du plein au lendemain', [
         if (battery?['refresh_failed'] == true) info(cycle == null ? 'Bilan temporairement indisponible. Nouvelle tentative automatique.' : 'Actualisation du bilan indisponible ; les dernières données reçues restent affichées.') else if (battery?['pending'] == true && cycle != null) info('Recalcul du bilan en cours ; les dernières données restent affichées.') else if ((battery?['stale'] == true || battery?['refreshing'] == true) && cycle != null) info('Actualisation du bilan en cours · données du ${dateAndTime(battery?['updated_at']) ?? 'dernier relevé'}.'),
         if (cycle == null && battery?['refresh_failed'] != true) info(loading || requesting || battery?['pending'] == true ? 'Préparation du bilan batterie…' : battery == null ? 'Bilan non chargé. Appuyez sur Actualiser pour réessayer.' : 'Aucun cycle enregistré.') else if (cycle != null) ...[
-          DropdownButton<String>(isExpanded:true, value:cycle.day, items:days.map((d)=>DropdownMenuItem<String>(value:d['date'] as String, child:Text('${d['date']}${d['ongoing'] == true ? ' · en cours' : ''}'))).toList(), onChanged:(value)=>setState(()=>selectedCycleDay=value)),
-          info(cycle.status), if (cycle.explanation.isNotEmpty) info(cycle.explanation),
+          DropdownButton<String>(isExpanded:true, value:cycle.day, items:days.map((d)=>DropdownMenuItem<String>(value:d['date'] as String, child:Text('${shortDate(d['date']) ?? d['date']}${d['ongoing'] == true ? ' · en cours' : ''}'))).toList(), onChanged:(value)=>setState(()=>selectedCycleDay=value)),
+          info(cycle.status), if (cycle.explanation.isNotEmpty) details(cycle.explanation),
           row('Début de charge du jour', cycle.chargeStart), row('Niveau au début de la charge', cycle.chargeStartSoc), row('Fin de charge batterie', cycle.chargeEnd), row('Niveau au début de la décharge', cycle.startSoc), row('Batterie prend le relais', cycle.dischargeStart), row('Fin de décharge batterie', cycle.dischargeEnd), row('Niveau à la fin de la décharge', cycle.endSoc), row(cycle.durationLabel, cycle.dischargeDuration), row('Fin solaire (< 10 W)', cycle.solarEnd), row('Recharge au prochain ensoleillement', cycle.recharge),
-          info('Fin solaire confirmée après 30 min ; arrêt de décharge confirmé après 2 min. Pauses et trous exclus de la durée.'),
+          details('Fin solaire confirmée après 30 min ; arrêt de décharge confirmé après 2 min. Pauses et trous exclus de la durée.'),
           row('Surplus après plein', cycle.surplus),
         ],
-        if (days.isNotEmpty) ExpansionTile(tilePadding:EdgeInsets.zero, title:const Text('Historique des cycles',style:TextStyle(fontSize:14)), children:[for(final day in days.take(14)) ListTile(dense:true,title:Text('${day['date']}'),trailing:const Icon(Icons.chevron_right),onTap:()=>setState(()=>selectedCycleDay=day['date'] as String))]),
+        if (days.isNotEmpty) ExpansionTile(tilePadding:EdgeInsets.zero, title:const Text('Historique des cycles',style:TextStyle(fontSize:14)), children:[for(final day in days.take(14)) ListTile(dense:true,title:Text(shortDate(day['date']) ?? '${day['date']}'),trailing:const Icon(Icons.chevron_right),onTap:()=>setState(()=>selectedCycleDay=day['date'] as String))]),
       ]),
     ];
   }
@@ -458,13 +501,13 @@ class _DashboardState extends State<Dashboard> {
     return [box('Panneaux solaires', [info('Maison · 4 panneaux'),grid(readings.where((p)=>p.group=='Maison')),info('Cabanon · 2 panneaux'),grid(readings.where((p)=>p.group=='Cabanon')),if(readings.any((p)=>p.power == null)) info('Un tiret indique une mesure indisponible.')])];
   }
   List<Widget> devicesView() {
-    if (settings == null) return [info(loading ? 'Chargement des équipements…' : 'État des équipements indisponible.')];
+    if (settings == null) return [TemperatureBar(temperature: liveTemperature), info(loading ? 'Chargement des équipements…' : 'État des équipements indisponible.')];
     final timestamp = DateTime.tryParse('${current['timestamp'] ?? ''}');
     final fresh = error == null && timestamp != null && DateTime.now().difference(timestamp).inSeconds.abs() <= 90 && settingsUpdated != null && DateTime.now().difference(settingsUpdated!).inSeconds <= 60;
     final devices = equipmentList(settings!, current, fresh: fresh, now: DateTime.now());
     const groups = ['Installation maison', 'Installation cabanon', 'Équipement commun'];
     Color statusColor(EquipmentHealth health) => switch (health) { EquipmentHealth.online => green, EquipmentHealth.offline => const Color(0xffff8797), EquipmentHealth.warning || EquipmentHealth.waiting => gold, EquipmentHealth.disabled => Colors.blueGrey };
-    return [info(fresh ? 'État actualisé automatiquement' : 'Les états ne sont pas à jour.'), for (final group in groups) box(group, [for (final device in devices.where((d) => d.group == group)) Padding(padding: const EdgeInsets.symmetric(vertical: 9), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(Icons.circle, size: 10, color: statusColor(device.health)), const SizedBox(width: 10), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(device.name, style: const TextStyle(fontWeight: FontWeight.w600)), if (device.detail.isNotEmpty) Text(device.detail, style: TextStyle(color: Colors.blueGrey[200], fontSize: 12)), Text(device.status, style: TextStyle(color: statusColor(device.health)))]))]))]), if (!demo && address != null) OutlinedButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => EquipmentSettingsPage(base: address!, initial: settings!, temperature: liveTemperature))), child: const Text('Modifier les adresses IP et les réglages')), if (!demo && address != null) RebootCard(base: address!, passwordEnabled: settings!['settings_password_enabled'] == true), if (demo) info('Réglages indisponibles en démonstration.')];
+    return [TemperatureBar(temperature: liveTemperature), info(fresh ? 'État actualisé automatiquement' : 'Les états ne sont pas à jour.'), for (final group in groups) box(group, [for (final device in devices.where((d) => d.group == group)) Padding(padding: const EdgeInsets.symmetric(vertical: 9), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(Icons.circle, size: 10, color: statusColor(device.health)), const SizedBox(width: 10), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(device.name, style: const TextStyle(fontWeight: FontWeight.w600)), if (device.detail.isNotEmpty) Text(device.detail, style: TextStyle(color: Colors.blueGrey[200], fontSize: 12)), Text(device.status, style: TextStyle(color: statusColor(device.health)))]))]))]), if (!demo && address != null) OutlinedButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => EquipmentSettingsPage(base: address!, initial: settings!, temperature: liveTemperature))), child: const Text('Modifier les adresses IP et les réglages')), if (!demo && address != null) RebootCard(base: address!, passwordEnabled: settings!['settings_password_enabled'] == true), if (demo) info('Réglages indisponibles en démonstration.')];
   }
 }
 
@@ -476,19 +519,28 @@ class DtuWaitIndicator extends StatefulWidget {
 class _DtuWaitIndicatorState extends State<DtuWaitIndicator> {
   Timer? timer;
   late DateTime until;
+  late int durationSeconds;
   int tick = 0;
   @override void initState() { super.initState(); updateDeadline(); timer = Timer.periodic(const Duration(seconds: 1), (_) { if (mounted) setState(() => tick++); }); }
   @override void didUpdateWidget(covariant DtuWaitIndicator oldWidget) { super.didUpdateWidget(oldWidget); if (oldWidget.remainingSeconds != widget.remainingSeconds) updateDeadline(); }
-  void updateDeadline() { until = DateTime.now().add(Duration(seconds: widget.remainingSeconds)); }
+  void updateDeadline() { durationSeconds = widget.remainingSeconds > 60 ? 120 : 60; until = DateTime.now().add(Duration(seconds: widget.remainingSeconds)); }
   @override void dispose() { timer?.cancel(); super.dispose(); }
   @override Widget build(BuildContext context) {
-    final remaining = (until.difference(DateTime.now()).inMilliseconds / 1000).ceil().clamp(0, 120);
+    final remaining = (until.difference(DateTime.now()).inMilliseconds / 1000).ceil().clamp(0, durationSeconds);
     return Container(key: const ValueKey('dtu-validation'), margin: const EdgeInsets.symmetric(vertical: 8), padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: const Color(0xff34270c), border: Border.all(color: gold), borderRadius: BorderRadius.circular(12)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [Container(padding: const EdgeInsets.all(8), decoration: BoxDecoration(border: Border.all(color: gold, width: 2), borderRadius: BorderRadius.circular(8)), child: Column(children: [const Text('DTU Pro-S', style: TextStyle(color: gold, fontWeight: FontWeight.bold)), const SizedBox(height: 6), Row(children: List.generate(4, (i) => Container(width: 9, height: 6, margin: const EdgeInsets.symmetric(horizontal: 3), decoration: BoxDecoration(color: (tick + i) % 4 == 0 ? Colors.blueGrey : green, borderRadius: BorderRadius.circular(4)))))])), const SizedBox(width: 12), Expanded(child: Text(remaining > 0 ? '$remaining s' : 'Vérification…', style: const TextStyle(color: gold, fontSize: 25, fontWeight: FontWeight.bold)))]),
-      const SizedBox(height: 8), LinearProgressIndicator(value: 1 - remaining / 120, color: gold, backgroundColor: Colors.blueGrey.shade800),
+      const SizedBox(height: 8), LinearProgressIndicator(value: 1 - remaining / durationSeconds, color: gold, backgroundColor: Colors.blueGrey.shade800),
       const SizedBox(height: 6), const Text('Reprise automatique après contrôle des mesures', style: TextStyle(fontSize: 12)),
     ]));
   }
+}
+
+class LoadingNotice extends StatelessWidget {
+  const LoadingNotice({super.key});
+  @override Widget build(BuildContext context) => Semantics(liveRegion: true, label: 'Chargement des données en cours', child: Container(
+    width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10), color: blue.withValues(alpha: .12),
+    child: const Row(children: [SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: blue)), SizedBox(width: 12), Expanded(child: Text('Chargement des données…', style: TextStyle(color: blue)))]),
+  ));
 }
 
 class TemperatureBar extends StatelessWidget {
@@ -542,6 +594,14 @@ class _EquipmentSettingsPageState extends State<EquipmentSettingsPage> {
   }
   @override Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('Réglages des équipements')), body: Column(children: [TemperatureBar(temperature: widget.temperature), Expanded(child: ListView(padding: const EdgeInsets.all(16), children: [
     const Text('Les changements sont appliqués après redémarrage du service Raspberry.'),
+    const Text('Une case cochée signifie que l’équipement est activé dans les réglages.'),
+    if (widget.initial['wireless_interfaces'] is List)
+      for (final item in widget.initial['wireless_interfaces'] as List)
+        if (item is Map) Card(child: ListTile(
+          title: Text('${item['name'] ?? 'Liaison Wi-Fi'}'),
+          subtitle: Text(item['connected'] == true ? 'Wi-Fi associé lors de l’ouverture' : 'Association Wi-Fi non confirmée'),
+          leading: Icon(Icons.wifi, color: item['connected'] == true ? green : gold),
+        )),
     for (final key in names.keys) Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [CheckboxListTile(contentPadding: EdgeInsets.zero, title: Text(names[key]!), value: enabled[key], onChanged: saving ? null : (v) => setState(() => enabled[key] = v == true)), TextField(controller: hosts[key], enabled: !saving, decoration: const InputDecoration(labelText: 'Adresse IP ou nom réseau'), autocorrect: false)]))),
     if (widget.initial['settings_password_enabled'] == true) TextField(controller: password, obscureText: true, enabled: !saving, decoration: const InputDecoration(labelText: 'Mot de passe des réglages')),
     const SizedBox(height: 12), FilledButton(onPressed: saving ? null : save, child: Text(saving ? 'Enregistrement…' : 'Enregistrer les réglages')),
@@ -652,6 +712,6 @@ class _PanelGridPainter extends CustomPainter {
 }
 
 Json demoStatus()=>{'raspberry_temperature_c':42.1,'current':{'timestamp':DateTime.now().toIso8601String(),'production_w':1050,'consumption_w':420,'import_w':0,'export_w':30,'battery_enabled':true,'battery_soc_pct':63,'battery_timestamp':DateTime.now().millisecondsSinceEpoch/1000,'battery_ac_charge_w':600,'battery_ac_discharge_w':0,'pv2_w':200,'dtu_state':'online','linky_state':'online','shelly_state':'online','tp_link_state':'online','tongou_state':'online','surplus_simulation':{'dtu':{'state':'online','timestamp':DateTime.now().millisecondsSinceEpoch/1000,'panels':[for(var i=1;i<=4;i++){'port':i,'power_w':200+i*10}]}},'hoymiles_proxy':{'state':'online','timestamp':DateTime.now().millisecondsSinceEpoch/1000,'panels':[{'port':1,'power_w':95},{'port':2,'power_w':105}]}},'history':List.generate(24,(i)=>{'timestamp':DateTime.now().subtract(Duration(minutes:(23-i)*15)).toIso8601String(),'production_w':i*45,'consumption_w':300+i*5,'import_w':i<6?100:0,'export_w':i>18?25:0,'battery_charge_w':i>6?200:0,'battery_discharge_w':i<=6?80:0})};
-Json demoReport()=>{'from_time':DateTime(DateTime.now().year,DateTime.now().month,1).toIso8601String(),'to_time':DateTime.now().toIso8601String(),'production_kwh':8.2,'production_complete':true,'consumption_kwh':6.1,'export_kwh':1.2,'battery_charge_kwh':2.3,'battery_discharge_kwh':1.1,'energy_cost':0.98,'total_cost':1.48,'subscription':0.5,'local_energy_kwh':4.9,'billing':{'hp_kwh':2.1,'hc_kwh':1.0,'import_kwh':3.1},'tariffs':{'hp_eur_kwh':0.25,'hc_eur_kwh':0.20,'abonnement_journalier_eur':0.5},'annual_real_readings':{'start':'2026-01-01','hp_kwh':350,'hc_kwh':120,'production_kwh':780,'export_kwh':120,'battery_charge_kwh':200,'battery_discharge_kwh':170,'reference_2025':{'hp_kwh':1200,'hc_kwh':400,'hp_eur_kwh':0.25,'hc_eur_kwh':0.20,'subscription_start':'2025-01-01','end':'2025-12-31','subscription_monthly_eur':12}}};
+Json demoReport()=>{'from_time':DateTime(DateTime.now().year,DateTime.now().month,1).toIso8601String(),'to_time':DateTime.now().toIso8601String(),'production_kwh':8.2,'production_complete':true,'consumption_kwh':6.1,'export_kwh':1.2,'battery_charge_kwh':2.3,'battery_discharge_kwh':1.1,'energy_cost':0.98,'total_cost':1.48,'subscription':0.5,'local_energy_kwh':4.9,'billing':{'hp_kwh':2.1,'hc_kwh':1.0,'import_kwh':3.1},'tariffs':{'hp_eur_kwh':0.25,'hc_eur_kwh':0.20,'abonnement_journalier_eur':0.5},'annual_real_readings':{'start':'2026-01-01','hp_kwh':350,'hc_kwh':120,'production_kwh':780,'export_kwh':120,'battery_charge_kwh':200,'battery_discharge_kwh':170,'edf_comparison':{'through':'2026-03-15','reference_year':2025,'cost_reduction_eur':25,'energy_reduction_kwh':100,'estimated_periods':['2025-01']},'reference_2025':{'hp_kwh':1200,'hc_kwh':400,'hp_eur_kwh':0.25,'hc_eur_kwh':0.20,'subscription_start':'2025-01-01','end':'2025-12-31','subscription_monthly_eur':12}}};
 Json demoBattery()=>{'days':[{'date':DateTime.now().toIso8601String().substring(0,10),'ongoing':true,'display':['Exemple','—','—','19:30','19:32','3 h 20','—']}]};
 Json demoSettings()=>{for(final key in ['tp_link','tongou_relay','linky','shelly','shelly2','battery']) key:{'enabled':true},'wireless_interfaces':[{'interface':'wlan1','name':'Alfa · Wi-Fi DTU','connected':true},{'interface':'wlan2','name':'Alfa · Wi-Fi cabanon','connected':true}],'esp_devices':[{'id':'proxy','name':'ESP32 · proxy Bluetooth','enabled':true,'connected':true,'checked_at':DateTime.now().millisecondsSinceEpoch/1000},{'id':'router','name':'ESP32 · routeur cabanon','enabled':true,'connected':true,'checked_at':DateTime.now().millisecondsSinceEpoch/1000}]};

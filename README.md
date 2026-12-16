@@ -9,9 +9,7 @@ Le bouton Alarmes surveille l’absence de mesures sur PC, Mac et dans le tablea
 [![Licence MIT](https://img.shields.io/badge/licence-MIT-16a34a)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab)](https://www.python.org/)
 
-**[Télécharger l’installateur Raspberry Pi](https://github.com/rolliurs-jpg/Homlis-DTU-PRO-S/releases/latest/download/3-RASPBERRY-Hoymiles-7.0.66-INSTALLATEUR.tar.gz)** · **[Guide Raspberry Pi](raspberry-pi/README.md)** · **[Télécharger pour macOS Apple Silicon](https://github.com/rolliurs-jpg/Homlis-DTU-PRO-S/releases/latest/download/1-MAC-Hoymiles-7.0.62-INSTALLATEUR.tar.gz)** · **[Télécharger Windows 7.0.71 (version test)](https://rolliurs-jpg.github.io/Homlis-DTU-PRO-S/2-WINDOWS-Hoymiles-7.0.71-COMPLET.zip)** · [Site du projet](https://rolliurs-jpg.github.io/Homlis-DTU-PRO-S/)
-
-Sur la page GitHub, choisissez uniquement le fichier commençant par **1-MAC**, **2-WINDOWS** ou **3-RASPBERRY**. Les liens « Source code » ajoutés automatiquement par GitHub ne sont pas les installateurs.
+[Site de Mon solaire](https://rolliurs-jpg.github.io/Homlis-DTU-PRO-S/) · [Installer le Raspberry Pi](https://github.com/rolliurs-jpg/Homlis-DTU-PRO-S/releases/download/v7.0.66/3-RASPBERRY-Hoymiles-7.0.66-INSTALLATEUR.tar.gz) · [Guide Raspberry Pi](raspberry-pi/README.md)
 
 Le dépôt contient tout ce qui est nécessaire pour reconstruire les
 installateurs publics ; les réglages, historiques et mots de passe de chaque
@@ -22,17 +20,16 @@ est fourni dans [raspberry-pi/VENTILATION.md](raspberry-pi/VENTILATION.md).
 
 ![Tableau web Raspberry Pi : production, consommation, injection et batterie](docs/assets/tableau-web-raspberry.png)
 
-## Disponible sur toutes vos plateformes
+## Mon solaire pour Windows, Mac, Android et iOS
 
-| Plateforme | Disponibilité | Utilisation |
-| --- | --- | --- |
-| Windows | Application complète | Collecte permanente, historique, réglages et nouvelle interface. |
-| macOS Apple Silicon | Application complète | Collecte permanente avec installateur autonome et sauvegarde avant mise à jour. |
-| Raspberry Pi | **Collecteur recommandé** | Service systemd, historique local et tableau web privé, sans laisser un Mac ou un PC allumé. |
-| Android | Interface web | Chrome sur le Wi-Fi local ou via Tailscale ; ajout possible à l’écran d’accueil. |
-| iPhone / iPad | Interface web | Safari sur le Wi-Fi local ou via Tailscale ; ajout possible à l’écran d’accueil. |
+| Client Flutter | Téléchargement |
+|---|---|
+| Windows x64 0.1.20 | [Installateur EXE non signé](https://rolliurs-jpg.github.io/Homlis-DTU-PRO-S/Mon-solaire-0.1.20-Windows-x64-Setup.exe) |
+| macOS | [PKG de test non signé](https://rolliurs-jpg.github.io/Homlis-DTU-PRO-S/mon-solaire-flutter-mac-test.pkg) |
+| Android | [APK de test](https://rolliurs-jpg.github.io/Homlis-DTU-PRO-S/mon-solaire-flutter-android-test.apk) |
+| iPhone et iPad | [Projet Xcode à compiler et signer](https://rolliurs-jpg.github.io/Homlis-DTU-PRO-S/mon-solaire-flutter-ios-xcode.zip) |
 
-Android et iPhone utilisent la même interface moderne, sans application de magasin. Pour une installation permanente, le Raspberry Pi est recommandé : il collecte et sert les données jour et nuit. Windows ou macOS restent des alternatives de bureau. N'exécutez qu'un seul collecteur à la fois.
+Le Raspberry Pi conserve les données. Installez le client puis saisissez son adresse locale ou Tailscale avec le port 8765. [Sources et compilation](flutter_app/README.md).
 
 ## Home Assistant : lecture seule, sans pilotage
 
@@ -50,66 +47,6 @@ définissez l’URL locale du Raspberry dans `secrets.yaml`, puis incluez-le dan
 réseau local ou Tailscale ; ne publiez ni adresse privée, ni mot de passe, ni
 jeton dans GitHub.
 
-### Windows
-
-L’installateur Windows copie le même modèle dans
-`%LOCALAPPDATA%\BoiteNoireHoymiles\home_assistant\boite_noire_hoymiles.yaml`.
-Dans `secrets.yaml` de Home Assistant, indiquez l’URL locale du PC Windows
-qui exécute le tableau, suivie de `/api/home-assistant`, puis ajoutez
-`rest: !include home_assistant/boite_noire_hoymiles.yaml` à
-`configuration.yaml`. Les mesures restent disponibles uniquement tant que le
-logiciel Windows est lancé ; l’intégration reste strictement en lecture seule.
-
-## Choisir la bonne version réseau
-
-| Système | Configuration proposée | Usage |
-| --- | --- | --- |
-| Windows | **Deux connexions Wi-Fi** | Wi-Fi interne vers la box/Denky D4/Shelly et seconde antenne Wi-Fi vers le DTU. |
-| Windows | **Réseau unique nano-routeur/LAN — recommandé** | DTU en Ethernet sur le nano-routeur Client/Pont ; PC, Denky D4 et Shelly sur la box. |
-| macOS Apple Silicon | **Réseau unique nano-routeur/LAN uniquement** | Même réseau pour tous les appareils, sans changement de Wi-Fi sur le Mac. |
-| Raspberry Pi | **Ethernet + deux Alfa Wi-Fi USB dédiées** | Une Alfa AWUS036NHA pour le Wi-Fi direct du DTU, une Alfa AWUS036NHA pour le cabanon solaire et ses ESP32 ; Ethernet pour le LAN. |
-
-Le choix se fait pendant l’installation Windows. L’installation Mac demande directement l’adresse IP du DTU sur le réseau unique.
-
-## Installation Windows
-
-1. Téléchargez le paquet **Windows uniquement** depuis le lien ci-dessus et décompressez-le complètement. La version 7.0.71 est une version test qui doit encore être vérifiée sur un PC Windows.
-2. Double-cliquez sur `INSTALLER_WINDOWS.vbs`.
-3. Choisissez l’une des deux configurations réseau du tableau ci-dessus.
-4. Saisissez les adresses IP demandées, puis lancez le raccourci créé sur le Bureau.
-
-À chaque clic sur le raccourci, choisissez **Nouvelle interface web** ou **Ancien logiciel avec sa fenêtre**. Le changement de mode arrête proprement le service invisible afin d’éviter deux collectes simultanées.
-
-Une mise à jour conserve les réglages et historiques existants. Python 3.10 ou plus récent est requis.
-
-## Installation macOS Apple Silicon
-
-> **Découverte importante lors des essais réels :** téléchargez l’archive depuis GitHub **directement sur le Mac**, puis décompressez-la sur ce même Mac avec l’utilitaire d’archive intégré à macOS. Un téléchargement ou une extraction passant par Windows peut rendre l’application impossible à ouvrir. N’utilisez pas **The Unarchiver** pour ce paquet : il a déjà produit une extraction incomplète.
-
-1. Configurez d’abord le nano-routeur en **mode Client/Pont** sur le Wi-Fi 2,4 GHz de la box.
-2. Reliez le port Ethernet du DTU au nano-routeur.
-3. Depuis le navigateur du Mac, téléchargez le paquet **Mac – installateur autonome TAR.GZ** directement sur le Mac. Ne le téléchargez pas d’abord sous Windows et ne transférez pas une application déjà extraite.
-4. Décompressez-le avec l’utilitaire d’archive intégré à macOS. Le dossier contient **1 - INSTALLER BOITE NOIRE HOYMILES.app**, **2 - SI LE MAC REFUSE - INSTALLER.command** et **3 - LIRE-MOI-MAC.txt**.
-5. Faites un clic droit sur le premier installateur, puis choisissez **Ouvrir**. Si macOS le refuse, utilisez le deuxième lanceur par **clic droit → Ouvrir** : il répare les autorisations avant l’installation.
-6. Saisissez les IP réservées du DTU, du Denky D4 et du Shelly.
-
-Le lanceur appelle explicitement Bash et conserve l’identité de l’application pendant l’exécution : l’installation résiste à la perte des droits du ZIP et macOS peut attribuer correctement l’autorisation de réseau local.
-
-### Autorisation du réseau local sur macOS 15.5 ou plus récent
-
-Si les appareils restent hors ligne avec l’erreur `No route to host` alors qu’ils répondent depuis Terminal, macOS bloque le lanceur communautaire non signé par un compte Apple Developer. La solution officielle Apple consiste à autoriser le sous-réseau Wi-Fi local :
-
-```bash
-sudo defaults write com.apple.network.local-network AllowedWiFiLocalNetworkAddresses -array-add "VOTRE_SOUS_RESEAU_LOCAL"
-```
-
-Le mot de passe ne s’affiche pas pendant la saisie. Redémarrez ensuite complètement le Mac. Cette exception concerne toutes les applications qui accèdent au sous-réseau local, pas uniquement Boîte noire Hoymiles. Procédure validée sous macOS 27.0. Voir la [note technique Apple TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy).
-
-L’installateur place un seul lanceur dans `/Applications` et un raccourci sur le Bureau. Avant chaque mise à jour, il sauvegarde les CSV, JSON et journaux dans `~/Library/Application Support/BoiteNoireHoymiles/Sauvegardes`. Voir le [guide Mac détaillé](macOS-AppleSilicon/README_MAC.md).
-
-Le lanceur Mac propose lui aussi **Nouvelle interface web** ou **Ancien logiciel**. Lorsque l’ancienne fenêtre est ouverte, le service invisible est suspendu puis réactivé à sa fermeture si le démarrage automatique est activé.
-
-Le paquet communautaire n’est pas notarisé par Apple. La première ouverture peut donc demander une validation et l’autorisation d’accéder au réseau local.
 
 ## Réseau unique recommandé
 

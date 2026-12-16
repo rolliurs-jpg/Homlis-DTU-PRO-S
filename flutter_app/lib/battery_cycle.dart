@@ -1,3 +1,6 @@
+import 'dart:ui' show PlatformDispatcher;
+import 'package:intl/intl.dart';
+
 typedef CycleJson = Map<String, dynamic>;
 
 class CycleSummary {
@@ -11,7 +14,7 @@ String cycleClock(dynamic seconds, String day) {
   String two(int n) => n.toString().padLeft(2, '0');
   final time = '${two(date.hour)}:${two(date.minute)}';
   final iso = '${date.year}-${two(date.month)}-${two(date.day)}';
-  return iso == day ? time : '${two(date.day)}/${two(date.month)} à $time';
+  return iso == day ? time : '${DateFormat.yMd(PlatformDispatcher.instance.locale.toString()).format(date)} à $time';
 }
 
 CycleSummary summarizeCycle(Map row, Map current, DateTime now) {
@@ -34,3 +37,4 @@ CycleSummary summarizeCycle(Map row, Map current, DateTime now) {
   final explanation = charging ? '' : noFull ? 'La batterie n’a pas atteint 100 %. Les périodes de charge et de décharge réellement mesurées restent affichées ; le surplus après plein ne s’applique pas.' : item(7) == '—' ? '' : item(7);
   return CycleSummary(status: charging ? 'Bilan en cours · recharge active' : ongoing ? noFull ? 'Bilan en cours · sans plein' : 'Cycle en cours' : noFull ? 'Bilan journalier' : 'Cycle enregistré', explanation: explanation, day: day, full: noFull ? '—' : item(1), startSoc: soc(row['discharge_start_soc_pct']), endSoc: soc(row['discharge_end_soc_pct']), solarEnd: item(3), dischargeStart: already ? 'Dès minuit' : item(4), dischargeEnd: endLabel, dischargeDuration: item(5), durationLabel: discharging ? 'Temps en décharge en cours' : 'Temps de décharge cumulé', recharge: charging ? 'En cours' : item(6), chargeStart: row['charge_start_already_active'] == true ? 'Déjà en cours au premier relevé ($chargeStart)' : chargeStart, chargeStartSoc: soc(row['charge_start_soc_pct']), chargeEnd: charging ? 'En cours' : chargeEndLabel, surplus: noFull ? 'Non applicable sans plein' : item(2));
 }
+

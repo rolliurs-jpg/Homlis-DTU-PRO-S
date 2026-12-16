@@ -22,4 +22,12 @@ void main() {
     expect(stale.firstWhere((d)=>d.name.contains('DTU-Pro-S')).health, EquipmentHealth.waiting);
     expect(stale.firstWhere((d)=>d.name.contains('ESP32 proxy')).health, EquipmentHealth.waiting);
   });
+  test('DTU en lecture mais sans pilotage est signalé en attente', () {
+    final now = DateTime.now();
+    final live = <String,dynamic>{'dtu_state':'online', 'surplus_simulation':{
+      'commands_enabled':true,'controlled_panels':6,'dtu':{'state':'offline','reason':'TimeoutError'}}};
+    final dtu = equipmentList({},live,fresh:true,now:now).first;
+    expect(dtu.health,EquipmentHealth.warning);
+    expect(dtu.status,contains('pilotage Modbus indisponible'));
+  });
 }

@@ -1,10 +1,13 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mon_solaire_mobile/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:intl/date_symbol_data_local.dart';
 
 void main() {
+  setUpAll(() async { await initializeDateFormatting(); });
   test('accepte les adresses privées et refuse le HTTP public', () {
     expect(validateAddress('http://192.168.1.10:8765'), isNotNull);
     expect(validateAddress('http://100.100.10.1:8765'), isNotNull);
@@ -34,8 +37,9 @@ void main() {
     expect(surplusReason({'reason': 'Autre état'}, current, now, connected: true), 'Autre état');
   });
   test('le mois, l’année et les dates viennent du bilan', () {
-    expect(monthYear('2026-11-01T00:00:00'), 'novembre 2026');
-    expect(shortDate('2025-01-03'), '03/01/2025');
+    expect(monthYear('2026-11-01T00:00:00', locale: 'fr_FR'), 'novembre 2026');
+    expect(shortDate('2025-01-03', locale: 'fr_FR'), '03/01/2025');
+    expect(shortDate('2025-01-03', locale: 'en_US'), '1/3/2025');
     expect(monthYear(null), isNull);
   });
   testWidgets('la jauge affiche le niveau et distingue charge et mesure ancienne', (tester) async {
@@ -88,11 +92,14 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const SolarApp());
     await tester.pumpAndSettle();
-    expect(find.text('Bilan journalier'), findsOneWidget);
-    expect(find.text('Budget mensuel'), findsOneWidget);
+    expect(find.text('Bilans'), findsOneWidget);
+    expect(find.text('Équipements'), findsOneWidget);
+    expect(find.text('Batterie'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
   testWidgets('sur ordinateur, la navigation est alignée en bas', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -106,7 +113,7 @@ void main() {
     expect(find.text('Budget mensuel'),findsOneWidget);
     expect(tester.takeException(),isNull);
   });
-  testWidgets('la température reste en haut sur tous les onglets et pendant le défilement', (tester) async {
+  testWidgets('la navigation mobile tient sur une ligne et la température reste dans les équipements', (tester) async {
     tester.view.physicalSize = const Size(360, 760);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -116,19 +123,20 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Essayer la démonstration'));
     await tester.pumpAndSettle();
-    final bar = find.byKey(const ValueKey('barre-temperature'));
-    final top = tester.getTopLeft(bar).dy;
-    for (final page in ['Direct', 'Bilan journalier', 'Budget mensuel', 'Annuel', 'Batterie', 'Panneaux', 'Équipements']) {
+    expect(find.byKey(const ValueKey('barre-temperature')), findsNothing);
+    for (final page in ['Direct', 'Batterie', 'Panneaux', 'Bilans']) {
       await tester.tap(find.descendant(of:find.byKey(const ValueKey('navigation-bas')), matching:find.text(page)));
       await tester.pumpAndSettle();
-      expect(find.text('🌡 Température Raspberry Pi'), findsOneWidget);
-      expect(find.text('42,1 °C'), findsOneWidget);
-      expect(tester.getTopLeft(bar).dy, top);
-      await tester.drag(find.byType(ListView).first, const Offset(0,-150));
-      await tester.pumpAndSettle();
-      expect(tester.getTopLeft(bar).dy, top);
+      expect(find.byKey(const ValueKey('barre-temperature')), findsNothing);
       expect(tester.takeException(), isNull);
     }
+    expect(find.text('Bilan journalier'), findsOneWidget);
+    expect(find.text('Budget mensuel'), findsOneWidget);
+    expect(find.text('Annuel'), findsOneWidget);
+    await tester.tap(find.descendant(of:find.byKey(const ValueKey('navigation-bas')), matching:find.text('Équipements')));
+    await tester.pumpAndSettle();
+    expect(find.text('🌡 Température Raspberry Pi'), findsOneWidget);
+    expect(find.text('42,1 °C'), findsOneWidget);
   });
   testWidgets('la barre reste visible et se met à jour dans les réglages', (tester) async {
     final temperature = ValueNotifier<double?>(38.4);
@@ -144,6 +152,20 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     temperature.dispose();
   });
+  testWidgets('les interfaces Alfa figurent dans les réglages sans case de configuration', (tester) async {
+    final temperature = ValueNotifier<double?>(38);
+    const settings = <String,dynamic>{'wireless_interfaces':[
+      {'interface':'wlan1','name':'Alfa · DTU','connected':true},
+      {'interface':'wlan2','name':'Alfa · cabanon','connected':false},
+    ]};
+    await tester.pumpWidget(MaterialApp(home: EquipmentSettingsPage(base: Uri.parse('http://127.0.0.1:8765'), initial: settings, temperature: temperature)));
+    expect(find.text('Alfa · DTU'), findsOneWidget);
+    expect(find.text('Alfa · cabanon'), findsOneWidget);
+    expect(find.text('Wi-Fi associé lors de l’ouverture'), findsOneWidget);
+    expect(find.text('Association Wi-Fi non confirmée'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    temperature.dispose();
+  });
   testWidgets('la démonstration affiche des valeurs fictives et les bilans', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const SolarApp());
@@ -152,10 +174,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Démonstration · données fictives'), findsOneWidget);
     expect(find.text('1050 W'), findsOneWidget);
-    expect(find.text('🌡 Température Raspberry Pi'), findsOneWidget);
-    expect(find.text('42,1 °C'), findsOneWidget);
-    expect(tester.getTopLeft(find.text('🌡 Température Raspberry Pi')).dy, lessThan(tester.getTopLeft(find.text('Production solaire')).dy));
-    await tester.tap(find.text('Bilan journalier'));
+    expect(find.text('🌡 Température Raspberry Pi'), findsNothing);
+    await tester.tap(find.descendant(of:find.byKey(const ValueKey('navigation-bas')), matching:find.text('Bilans')));
     await tester.pumpAndSettle();
     expect(find.text('8,20 kWh'), findsOneWidget);
     expect(find.text('Acheté à EDF'), findsOneWidget);
@@ -171,12 +191,16 @@ void main() {
     expect(find.text('Budget de ${monthYear(DateTime.now().toIso8601String())}'), findsOneWidget);
     await tester.tap(find.text('Annuel'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Relevés cumulés depuis le 01/01/2026'), findsOneWidget);
+    expect(find.textContaining('Relevés cumulés depuis le ${shortDate('2026-01-01')}'), findsOneWidget);
     expect(find.text('Achat EDF total · HP + HC'), findsOneWidget);
     expect(find.text('Coût EDF global · abonnement inclus'), findsOneWidget);
     await tester.drag(find.byType(ListView).first, const Offset(0,-500));
     await tester.pumpAndSettle();
-    expect(find.text('Économie solaire + batterie'), findsOneWidget);
+    expect(find.text('Économie solaire + batterie'), findsNothing);
+    expect(find.text('Comparaison EDF'), findsOneWidget);
+    expect(find.text('Différence de facture'), findsOneWidget);
+    expect(find.text('25,00 €'), findsOneWidget);
+    expect(find.text('Certains relevés EDF ne proviennent pas de mesures directes.'), findsOneWidget);
     await tester.tap(find.text('Batterie'));
     await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView).first, const Offset(0,-250));
@@ -192,7 +216,7 @@ void main() {
     expect(last,findsOneWidget);
     expect(tester.getSize(first),tester.getSize(last));
     expect(find.text('95 W'),findsOneWidget);
-    await tester.tap(find.text('Équipements'));
+    await tester.tap(find.descendant(of:find.byKey(const ValueKey('navigation-bas')), matching:find.text('Équipements')));
     await tester.pumpAndSettle();
     expect(find.text('Ouvrir le tableau web du Raspberry'),findsNothing);
   });

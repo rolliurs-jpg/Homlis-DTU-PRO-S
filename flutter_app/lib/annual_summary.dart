@@ -18,7 +18,7 @@ AnnualSummary calculateAnnualSummary(Map report, {required DateTime now}) {
   final ref = r['reference_2025'] is Map ? r['reference_2025'] as Map : {};
   final hp=annualNumber(r['hp_kwh']), hc=annualNumber(r['hc_kwh']);
   final hpRate=annualNumber(tariff['hp_eur_kwh']), hcRate=annualNumber(tariff['hc_eur_kwh']), daily=annualNumber(tariff['abonnement_journalier_eur']);
-  final start=annualDate(r['start']), end=annualDate(r['as_of']) ?? now, days=inclusiveDays(start,end);
+  final start=annualDate(r['start']), end=annualDate(r['as_of']) ?? now, days=inclusiveDays(annualDate(r['import_from']) ?? start,end);
   final totalKwh=hp != null && hc != null ? hp+hc : null;
   final energy=hp != null && hc != null && hpRate != null && hpRate > 0 && hcRate != null && hcRate > 0 ? hp*hpRate+hc*hcRate : null;
   final subscription=days != null && daily != null && daily >= 0 ? days*daily : null;

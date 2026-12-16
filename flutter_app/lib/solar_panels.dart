@@ -16,7 +16,7 @@ bool _fresh(Map data, DateTime now, int seconds) {
 
 List<SolarPanelReading> solarPanelReadings(Map current, DateTime now, {bool connectionOk = true}) {
   final simulation = current['surplus_simulation'] is Map ? current['surplus_simulation'] as Map : {};
-  final dtu = simulation['dtu'] is Map ? simulation['dtu'] as Map : {};
+  final dtu = current['dtu_panel_measurements'] is Map ? current['dtu_panel_measurements'] as Map : simulation['dtu'] is Map ? simulation['dtu'] as Map : {};
   final proxy = current['hoymiles_proxy'] is Map ? current['hoymiles_proxy'] as Map : {};
   List<dynamic> rows(Map source, bool fresh) => fresh && source['panels'] is List ? source['panels'] as List : const [];
   Map<int, Map> index(List<dynamic> list, int max) {

@@ -15,7 +15,9 @@ List<EquipmentInfo> equipmentList(EquipmentJson settings, EquipmentJson live, {r
   final dtu = sim['dtu'] is Map ? sim['dtu'] as Map : {};
   final dtuOnline = live['dtu_state'] == 'online' || dtu['state'] == 'online';
   final fallback = !dtuOnline && '${live['production_source'] ?? ''}'.contains('Shelly');
-  result.add(EquipmentInfo(house, 'Hoymiles · DTU-Pro-S', !fresh ? 'État non actualisé' : dtuOnline ? 'Connecté · lecture reçue' : fallback ? 'DTU indisponible · mesure Shelly utilisée' : 'Lecture DTU indisponible', !fresh ? EquipmentHealth.waiting : dtuOnline ? EquipmentHealth.online : fallback ? EquipmentHealth.warning : EquipmentHealth.offline));
+  final controlEnabled = sim['commands_enabled'] == true && (sim['controlled_panels'] is num && sim['controlled_panels'] > 2);
+  final controlMissing = controlEnabled && dtu['state'] != 'online';
+  result.add(EquipmentInfo(house, 'Hoymiles · DTU-Pro-S', !fresh ? 'État non actualisé' : controlMissing ? (dtuOnline ? 'Lecture reçue · pilotage Modbus indisponible' : 'Pilotage Modbus indisponible') : dtuOnline ? 'Connecté · lecture reçue' : fallback ? 'DTU indisponible · mesure Shelly utilisée' : 'Lecture DTU indisponible', !fresh ? EquipmentHealth.waiting : controlMissing ? EquipmentHealth.warning : dtuOnline ? EquipmentHealth.online : fallback ? EquipmentHealth.warning : EquipmentHealth.offline));
 
   void configured(String key, String group, String name, dynamic state) {
     final config = settings[key] is Map ? settings[key] as Map : null;

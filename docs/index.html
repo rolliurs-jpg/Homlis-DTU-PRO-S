@@ -40,21 +40,17 @@
       <h1>Comprenez votre solaire.<br><span>Décidez avec les bons chiffres.</span></h1>
       <p class="lead">Boîte noire Hoymiles rassemble la production, la maison, la batterie et le réseau EDF dans un tableau privé. Choisissez uniquement les équipements que vous possédez : le logiciel s’adapte à votre installation.</p>
       <div class="actions">
-        <a class="button primary" href="mon-solaire-raspberry-correctif.zip">Correctif Raspberry · bilan batterie</a>
+        <a class="button primary" href="Mon-solaire-0.1.20-Windows-x64-Setup.exe">Mon solaire Windows · 0.1.20 · EXE</a>
         <a class="button secondary" href="mon-solaire-flutter-mac-test.pkg">Mon solaire Mac · test PKG</a>
         <a class="button secondary" href="mon-solaire-flutter-android-test.apk">Mon solaire Android · test</a>
         <a class="button secondary" href="mon-solaire-flutter-ios-xcode.zip">Mon solaire iOS · projet Flutter</a>
-        <a class="button primary" href="https://github.com/rolliurs-jpg/Homlis-DTU-PRO-S/releases/latest/download/3-RASPBERRY-Hoymiles-7.0.66-INSTALLATEUR.tar.gz">Télécharger Raspberry Pi</a>
-        <a class="button primary" href="https://github.com/rolliurs-jpg/Homlis-DTU-PRO-S/releases/latest/download/1-MAC-Hoymiles-7.0.62-INSTALLATEUR.tar.gz">Télécharger Mac</a>
-        <a class="button primary" href="2-WINDOWS-Hoymiles-7.0.71-COMPLET.zip">Télécharger Windows · version test</a>
-        <a class="button secondary" href="mon-solaire-android-test.apk">Télécharger Android · version test</a>
-        <a class="button secondary" href="mon-solaire-ios-projet.zip">Télécharger le projet iOS · Xcode</a>
+        <a class="button secondary" href="https://github.com/rolliurs-jpg/Homlis-DTU-PRO-S/releases/download/v7.0.66/3-RASPBERRY-Hoymiles-7.0.66-INSTALLATEUR.tar.gz">Installer le Raspberry Pi</a>
+        <a class="button secondary" href="mon-solaire-raspberry-correctif.zip">Correctif Raspberry · bilan batterie</a>
         <a class="button demo-button" href="demo.html">▶ Démo solaire</a>
         <a class="button secondary" href="#choisir">Voir mon installation</a>
         <a class="button secondary" href="#installation">Guide d’installation</a>
       </div>
-      <p class="small">Téléchargements Mon solaire mis à jour le 9 décembre 2026. Les clients sont expérimentaux et nécessitent une installation Raspberry compatible. L’APK utilise une clé de débogage et le PKG Mac n’est pas signé ni notarié : des avertissements peuvent apparaître. Le correctif Raspberry est destiné à une installation existante, après sauvegarde. Les anciens téléchargements restent disponibles ci-dessous.</p>
-      <p class="small">Pour le projet Flutter iOS, installer Flutter, exécuter <code>flutter pub get</code> dans le dossier extrait, puis ouvrir <code>ios/Runner.xcworkspace</code> dans Xcode et configurer la signature Apple.</p>
+      <p class="small">16 décembre 2026 · Mon solaire pour Windows x64, Mac, Android et iOS utilise Flutter et se connecte à votre Raspberry Pi. L’EXE Windows et le PKG Mac ne sont pas signés. Le PKG n’est pas notarié. L’APK utilise une clé de débogage. Sauvegardez le Raspberry avant tout correctif.</p>
       <p class="small">Application Android expérimentale hors Google Play : elle utilise votre propre installation et affiche ses commandes réelles. Votre appareil peut avertir lors de l’installation. La démonstration fictive est accessible dans le navigateur.</p>
       <p class="small">iOS : projet source Xcode avec mode démo ; il doit être compilé et signé avant installation sur iPhone. <a href="#installer-ios">Lire le guide iOS</a>.</p>
       <ul class="trust-list" aria-label="Points essentiels">
@@ -139,13 +135,13 @@
     <section class="section intro" id="plateformes">
       <p class="eyebrow blue">DISPONIBLE SUR VOS ÉCRANS</p>
       <h2>Windows, Mac, Raspberry Pi, Android et iPhone.</h2>
-      <p>Le Raspberry Pi est recommandé pour assurer la collecte et l’enregistrement permanent. Android et iPhone affichent la même interface depuis le navigateur, sur le Wi-Fi local ou à distance avec Tailscale. Windows et macOS restent possibles, mais un seul collecteur doit être actif à la fois.</p><p><strong>Important :</strong> si le Raspberry est en service, ne cochez pas les ESP32 ni la gestion solaire dans le logiciel classique Mac/Windows. Les ESP32 restent allumés pour le Raspberry ; le Mac ou le PC doit seulement ouvrir son tableau web.</p>
+      <p>Le Raspberry Pi conserve vos mesures. Consultez-les dans Mon solaire sur le réseau local ou à distance avec Tailscale.</p>
       <div class="cards">
-        <article class="card"><span>W</span><h3>Windows</h3><p>Version test 7.0.71 : installation locale, historique et démarrage automatique facultatif. Cette version doit encore être vérifiée sur un PC Windows.</p></article>
-        <article class="card"><span>M</span><h3>macOS Apple Silicon</h3><p>Installateur autonome, sauvegarde des données avant mise à jour et fonctionnement sur le réseau local.</p></article>
+        <article class="card"><span>W</span><h3>Windows x64</h3><p><a href="Mon-solaire-0.1.20-Windows-x64-Setup.exe">Installer Mon solaire 0.1.20</a> pour votre compte Windows. Testé en connexion Tailscale.</p></article>
+        <article class="card"><span>M</span><h3>Mac</h3><p><a href="mon-solaire-flutter-mac-test.pkg">Télécharger le paquet Flutter</a>. Autorisez l’accès au réseau local si macOS le demande.</p></article>
         <article class="card"><span>π</span><h3>Raspberry Pi recommandé</h3><p>Collecteur permanent par service systemd, tableau web privé et accès Tailscale, sans ordinateur laissé allumé.</p></article>
-        <article class="card"><span>A</span><h3>Android</h3><p>Utilisez l’<a href="mon-solaire-android-test.apk">application Android de test</a> avec votre installation. À distance, utilisez une connexion privée comme Tailscale.</p></article>
-        <article class="card"><span>i</span><h3>iPhone et iPad</h3><p>Dans Safari, sur le Wi-Fi de la maison sans Tailscale ; depuis tout autre lieu, accès privé avec Tailscale. Ajout possible à l’écran d’accueil.</p></article>
+        <article class="card"><span>A</span><h3>Android</h3><p><a href="mon-solaire-flutter-android-test.apk">Télécharger l’APK Flutter de test</a> ou ouvrir le tableau dans Chrome.</p></article>
+        <article class="card"><span>i</span><h3>iPhone et iPad</h3><p><a href="#installer-ios">Compiler le projet Flutter avec Xcode</a> ou consulter le tableau dans Safari.</p></article>
       </div>
     </section>
 
@@ -153,8 +149,8 @@
     <section id="alarmes" class="section split-section">
       <div><p class="eyebrow blue">ALARMES DU SUIVI LOCAL ET À DISTANCE AVEC TAILSCALE</p><h2>Ne découvrez plus une interruption plusieurs heures après.</h2><p>Après cinq minutes sans mesure valide enregistrée, le logiciel affiche une alarme. Le tableau mobile ouvert signale aussi une perte de connexion, sur le Wi-Fi ou via Tailscale. Une production à 0 W pendant la nuit reste une mesure normale.</p><p>Pour être averti même ordinateur éteint ou téléphone verrouillé, configurez une notification extérieure par mail avec Healthchecks. Les interruptions et reprises sont enregistrées localement.</p></div>
       <ol class="steps">
-        <li><strong>1. Un contrôle par ordinateur</strong><span>Créez un contrôle Mac et un contrôle Windows sur Healthchecks. Réglez Period à 1 minute et Grace Time à 4 minutes.</span></li>
-        <li><strong>2. Enregistrez l’URL privée</strong><span>Dans Alarmes, collez l’URL de ping du contrôle : Ctrl+V sur Windows, ⌘+V sur Mac. Un encadré vert confirme l’enregistrement. Ce n’est pas l’adresse IP du tableau mobile.</span></li>
+        <li><strong>1. Créez un contrôle</strong><span>Dans Healthchecks, créez un contrôle pour le collecteur Raspberry Pi.</span></li>
+        <li><strong>2. Enregistrez l’URL privée</strong><span>Dans le tableau web, ouvrez Alarmes et renseignez votre URL de ping.</span></li>
         <li><strong>3. Activez les mails</strong><span>Ajoutez Email dans Intégrations, confirmez l’adresse et associez-la aux contrôles. Vérifiez le premier ping puis le mail de test. Les SMS sont facultatifs et soumis au quota de votre offre.</span></li>
         <li><strong>4. Vérifiez une vraie interruption</strong><span>Lors d’un créneau choisi, arrêtez le logiciel plus de cinq minutes, vérifiez le mail, puis relancez. Une panne Internet ou électrique peut produire la même alerte. Mettez le contrôle en pause pour une maintenance volontaire.</span></li>
       </ol>
@@ -171,17 +167,12 @@
     </section>
 
     <section id="installation" class="section split-section">
-      <div><p class="eyebrow blue">INSTALLATION WINDOWS, MAC ET RASPBERRY PI</p><h2>Installez, choisissez le réseau, surveillez.</h2><p>Pour un suivi permanent, installez le collecteur sur Raspberry Pi : les ordinateurs et téléphones ouvrent ensuite son tableau privé.</p></div>
+      <div><p class="eyebrow blue">MON SOLAIRE · FLUTTER</p><h2>Reliez Mon solaire au Raspberry Pi</h2><p>Le Raspberry continue la collecte quand vous fermez l’application.</p></div>
       <ol class="steps">
-        <li><strong>1. Raspberry Pi recommandé</strong><span>Téléchargez l’archive Raspberry Pi, décompressez-la puis lancez <code>bash raspberry-pi/INSTALLER_RASPBERRY.sh</code>. Le paquet n’inclut ni adresse IP, ni mot de passe, ni historique.</span></li>
-        <li><strong>2. Installez</strong><span>Double-cliquez sur <code>INSTALLER_WINDOWS.vbs</code>.</span></li>
-        <li><strong>3. Choisissez</strong><span><strong>Deux connexions Wi-Fi</strong>, ou <strong>réseau unique nano-routeur/LAN</strong> recommandé.</span></li>
-        <li><strong>4. Shelly facultatif</strong><span>Saisissez son IP si présent. Lors d’une mise à jour, « Non » conserve ses réglages actuels.</span></li>
-        <li><strong>5. Choisissez l’interface</strong><span>Le raccourci Boîte noire Hoymiles propose la nouvelle interface web ou l’ancien logiciel avec sa fenêtre, sur Windows comme sur Mac.</span></li>
-        <li><strong>6. Mac Apple Silicon</strong><span>Transférez l’archive TAR.GZ intacte sur le Mac et décompressez-la sur le Mac. Ce format conserve les autorisations d’exécution. Le dossier contient seulement <code>1 - INSTALLER BOITE NOIRE HOYMILES.app</code> et <code>2 - LIRE-MOI-MAC.txt</code>. Faites un clic droit sur l’installateur puis choisissez Ouvrir.<br><strong>Version non testée sur Mac Intel.</strong></span></li>
-        <li><strong>7. Démarrage automatique Raspberry</strong><span>Le tableau web indique « Automatique » : le collecteur Raspberry démarre déjà automatiquement, sans réglage Oui/Non.</span></li>
+        <li><strong>1. Vérifiez le serveur</strong><span>Ouvrez <code>http://IP_DU_RASPBERRY:8765/</code> sur votre réseau local. Si le tableau fonctionne, conservez votre installation.</span></li>
+        <li><strong>2. Installez le client</strong><span>Sur Windows x64, lancez le fichier EXE. Sur Mac, ouvrez le PKG. Sur Android, utilisez l’APK de test. Pour iOS, suivez le guide ci-dessous.</span></li>
+        <li><strong>3. Connectez-vous</strong><span>Dans les réglages, indiquez l’adresse du Raspberry. À distance, utilisez son adresse Tailscale avec le port 8765. Gardez ce port privé.</span></li>
       </ol>
-      <aside class="mac-network-note"><strong>macOS 15.5 ou plus récent — erreur « No route to host »</strong><p>Si les appareils répondent depuis Terminal mais restent hors ligne dans l’application, autorisez votre sous-réseau Wi-Fi local puis redémarrez le Mac :</p><code>sudo defaults write com.apple.network.local-network AllowedWiFiLocalNetworkAddresses -array-add "VOTRE_SOUS_RESEAU_LOCAL"</code><p>Cette exception système concerne toutes les applications utilisant le réseau local. Procédure validée sous macOS 27.0. <a href="https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy">Explication officielle Apple</a>.</p></aside>
     </section>
 
     <section class="section intro" id="installer-ios">
@@ -189,8 +180,8 @@
       <h2>Essayer Mon solaire sur iPhone.</h2>
       <p>Le projet est gratuit à télécharger. Il comprend une démonstration fictive et peut aussi ouvrir le tableau réel de votre propre Raspberry Pi. Il n’est pas encore publié sur l’App Store : l’archive contient des sources, pas un fichier à installer directement sur l’iPhone.</p>
       <ol class="steps">
-        <li><strong>1. Télécharger le projet</strong><span>Sur un Mac, <a href="mon-solaire-ios-projet.zip">téléchargez l’archive iOS</a>, décompressez-la et ouvrez <code>ios/MonSolaire.xcodeproj</code> dans Xcode. Le projet est aussi <a href="https://github.com/rolliurs-jpg/Homlis-DTU-PRO-S/tree/main/ios">disponible sur GitHub</a>.</span></li>
-        <li><strong>2. Essayer sans iPhone</strong><span>Installez Xcode et un simulateur iOS, choisissez un iPhone simulé puis cliquez sur ▶. Le bouton Démo présente des données fictives.</span></li>
+        <li><strong>1. Sur le Mac</strong><span>Installez Flutter et Xcode, puis décompressez le <a href="mon-solaire-flutter-ios-xcode.zip">projet Flutter iOS</a>.</span></li>
+        <li><strong>2. Préparez le projet</strong><span>Exécutez <code>flutter pub get</code> à la racine du projet et ouvrez <code>ios/Runner.xcworkspace</code> dans Xcode.</span></li>
         <li><strong>3. Installer sur son iPhone</strong><span>Connectez votre compte Apple dans Xcode, branchez votre iPhone et acceptez les demandes de confiance. Dans Signing &amp; Capabilities, activez la signature automatique et choisissez votre équipe. Sélectionnez l’iPhone, activez le mode développeur si demandé et lancez ▶. Un identifiant d’application unique peut être nécessaire.</span></li>
         <li><strong>4. Choisir sa connexion</strong><span>Utilisez la démo ou saisissez l’adresse de votre propre Raspberry Pi sur le réseau privé. Le tableau réel comporte des commandes qui agissent sur votre installation.</span></li>
       </ol>
@@ -230,8 +221,8 @@
       <p class="eyebrow blue">DTU + DENKY D4 + SHELLY : DEUX OPTIONS RÉSEAU</p>
       <h2>La bonne connexion pour chaque équipement.</h2>
       <div class="network-grid">
-        <article><h3>Windows : deux connexions Wi-Fi</h3><p>Le Wi-Fi interne relie le PC à la box, au Denky D4 et au Shelly. Une seconde antenne Wi-Fi relie le PC au Wi-Fi propre du DTU.</p><div class="diagram">Linky → Denky D4 → Wi-Fi de la box → PC<br>DTU Pro-S → Wi-Fi dédié → 2e Wi-Fi du PC</div></article>
-        <article><h3>Windows et Mac : réseau unique recommandé</h3><p>Le DTU rejoint la box par un nano-routeur en mode Client/Pont ; Denky D4 et Shelly restent sur le même LAN. C’est l’unique configuration proposée sur Mac.</p><div class="diagram topology">Linky → Denky D4 → Box ← Shelly Pro EM<br>DTU Pro-S → Ethernet → nano-routeur → Box → PC / Mac</div></article>
+        <article><h3>À la maison</h3><p>Le Raspberry interroge les équipements. Connectez votre appareil au réseau local.</p><div class="diagram">Équipements → Raspberry Pi → Mon solaire</div></article>
+        <article><h3>À distance</h3><p>Connectez les deux appareils au même réseau Tailscale.</p><div class="diagram">Raspberry Pi → Tailscale → Mon solaire</div></article>
       </div>
       <div class="network-grid">
         <article><h3>Passerelle économique conseillée</h3><p>Le <a href="https://www.tp-link.com/fr/home-networking/wifi-router/tl-wr802n/">TP-Link TL-WR802N</a> suffit largement pour le faible débit du DTU : mode Client/Pont, un port Ethernet et alimentation USB. Son prix se situe généralement autour de 25 à 35 €. Choisissez <strong>Client</strong> puis <strong>Smart IP (DHCP)</strong> afin de laisser la box attribuer les adresses.</p><div class="diagram topology">DTU Ethernet → TL-WR802N en mode Client → Wi-Fi 2,4 GHz de la box</div></article>
