@@ -1,38 +1,9 @@
-# Distribution publique et reproductible
+# Distribution de Mon solaire
 
-Ce dépôt contient tout le code, les installateurs et les modèles nécessaires
-pour installer Boîte noire Hoymiles sur Windows, macOS ou Raspberry Pi.
+Les clients sont regroupés dans [flutter_app](flutter_app/README.md). Le site publie les paquets de test et le projet Xcode depuis docs.
 
-Les archives publiques sont fabriquées depuis une copie propre du dépôt :
+Windows x64 0.1.20+21 · SHA-256 de Mon-solaire-0.1.20-Windows-x64-Setup.exe
 
-```bash
-python3 scripts/package_platforms.py
-```
+    F5C614FC277A4BE784AC612C0111ED3500FC5AF4A6DE26963F3C6D91A4C792AC
 
-Les archives générées sont placées dans `outputs/` et ne sont pas suivies par
-Git : elles sont des livrables reproductibles, à publier dans les *Releases*
-GitHub. Le code source et les scripts permettant de les recréer sont, eux,
-dans GitHub.
-
-## Ce qui est volontairement exclu
-
-Les fichiers suivants restent uniquement sur l'installation de chaque
-utilisateur et ne doivent jamais être ajoutés au dépôt ou à une archive :
-
-- `config_v5.json` : adresses, équipements et préférences locales ;
-- historiques CSV et dossiers `Historiques_importes/` ;
-- journaux, états de surveillance et fichiers `.env` ;
-- `esphome/secrets.yaml` et tout mot de passe Wi-Fi ;
-- sauvegardes Home Assistant.
-
-Chaque nouvel utilisateur démarre avec `config.example.json`, renseigne ses
-propres appareils dans l'interface, puis conserve ses données chez lui.
-
-## Contribution
-
-Les améliorations sont les bienvenues via les Issues et Pull Requests GitHub.
-Avant une publication, exécutez les tests de packaging :
-
-```bash
-python3 -m unittest -v tests.test_platform_packages tests.test_home_assistant
-```
+Pour préparer le serveur Raspberry Pi, exécutez python3 scripts/package_platforms.py à la racine. Le paquet se trouve dans outputs. Conservez les sauvegardes, réglages, journaux et historiques privés hors du dépôt.

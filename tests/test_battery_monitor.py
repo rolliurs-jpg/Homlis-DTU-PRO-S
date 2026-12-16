@@ -6,13 +6,6 @@ from battery_monitor import parse_zendure, household, energy_totals, BatteryMoni
 
 
 class BatteryTests(unittest.TestCase):
-    def test_windows_installer_has_no_utf8_bom(self):
-        root = Path(__file__).resolve().parents[1]
-        data = (root / 'INSTALLER_WINDOWS.vbs').read_bytes()
-        self.assertTrue(data.startswith(b'Option Explicit'))
-        self.assertTrue(data.isascii())
-        self.assertIn(b'battery_monitor.py', data)
-
     def payload(self):
         return {'product': 'solarFlow2400AC', 'properties': {
             'ts': 1000, 'dataReady': 1, 'electricLevel': 73, 'outputPackPower': 816,
