@@ -124,6 +124,27 @@ class FullChargeTests(unittest.TestCase):
         self.assertEqual(result['discharge_seconds'], 765)
         self.assertFalse(result['cycle_pending'])
 
+    def test_evening_discharge_after_partial_charge_replaces_morning_cycle(self):
+        start = datetime(2026, 12, 10, 7, 45).timestamp()
+        rows = []
+        for offset in range(0, 3601, 15):
+            morning = 600 <= offset < 1200
+            charge = 1500 <= offset < 2400
+            evening = offset >= 2700
+            soc = 23 if morning else 21 if charge else 78 if offset < 3300 else 77
+            rows.append(dict(timestamp=start+offset, soc_pct=soc,
+                             charge_w=400 if charge else 0,
+                             discharge_w=300 if morning or evening else 0,
+                             ac_discharge_w=300 if morning or evening else 0))
+        result = full_charge_days(rows, [], [dict(timestamp=start, pv_w=100)], rows[-1]['timestamp'])[0]
+        self.assertIsNone(result['full_at'])
+        self.assertEqual(result['charge_start_at'], start + 1500)
+        self.assertEqual(result['discharge_at'], start + 2700)
+        self.assertEqual(result['discharge_start_soc_pct'], 78)
+        self.assertIsNone(result['discharge_end_at'])
+        self.assertIsNone(result['recharge_at'])
+        self.assertEqual(result['discharge_seconds'], 900)
+
     def test_soc_at_recorded_start_and_end_of_discharge(self):
         t = datetime(2026, 9, 22, 12).timestamp()
         rows = [dict(timestamp=t+i, soc_pct=80 if i < 450 else 25,
@@ -333,8 +354,8 @@ class BatteryCycleTests(unittest.TestCase):
         self.assertEqual(report['recharge_at'], start + 315)
         self.assertEqual(report['charge_end_at'], start + 915)
 
-    def test_daily_discharge_end_is_the_first_confirmed_recharge(self):
-        """A later restart must not replace the first end of the night cycle."""
+    def test_new_discharge_after_confirmed_recharge_replaces_prior_cycle(self):
+        """A new confirmed cycle is shown instead of the earlier discharge."""
         t = datetime(2026, 9, 23, 12).timestamp()
         rows = []
         for offset in range(0, 2 * 3600 + 1, 15):
@@ -347,7 +368,38 @@ class BatteryCycleTests(unittest.TestCase):
                              ac_discharge_w=200 if discharging else 0))
         report = full_charge_days(rows, [], [dict(timestamp=t, pv_w=300)], t + 7200)
         self.assertIsNone(report[0]['full_at'])
-        self.assertEqual(report[0]['discharge_end_at'], t + 3585)
+        self.assertEqual(report[0]['discharge_at'], t + 3900)
+        self.assertIsNone(report[0]['discharge_end_at'])
+
+    def test_new_discharge_after_recharge_also_updates_a_full_day(self):
+        t = datetime(2026, 12, 10, 12).timestamp()
+        rows = []
+        for offset in range(0, 3601, 15):
+            charging = offset < 300 or 1500 <= offset < 1800
+            discharging = 600 <= offset < 1200 or offset >= 2100
+            rows.append(dict(timestamp=t+offset, soc_pct=100 if offset < 300 else 99,
+                             charge_w=200 if charging else 0,
+                             discharge_w=150 if discharging else 0,
+                             ac_discharge_w=150 if discharging else 0))
+        result = full_charge_days(rows, [], [dict(timestamp=t, pv_w=300)], t+3600)[0]
+        self.assertIsNotNone(result['full_at'])
+        self.assertEqual(result['discharge_at'], t+2100)
+        self.assertIsNone(result['discharge_end_at'])
+
+    def test_latest_of_multiple_charge_discharge_cycles_is_selected(self):
+        t = datetime(2026, 12, 10, 8).timestamp()
+        rows = []
+        for offset in range(0, 7201, 15):
+            charge = 600 <= offset < 1200 or 3600 <= offset < 4200
+            discharge = 1500 <= offset < 3300 or offset >= 4500
+            rows.append(dict(timestamp=t+offset, soc_pct=75 if offset < 6000 else 74,
+                             charge_w=200 if charge else 0,
+                             discharge_w=150 if discharge else 0,
+                             ac_discharge_w=150 if discharge else 0))
+        result = full_charge_days(rows, [], [dict(timestamp=t, pv_w=300)], t+7200)[0]
+        self.assertEqual(result['discharge_at'], t+4500)
+        self.assertEqual(result['discharge_seconds'], 2700)
+        self.assertIsNone(result['discharge_end_at'])
 
     def test_brief_discharge_not_an_event_and_missing_not_duration(self):
         t=1000

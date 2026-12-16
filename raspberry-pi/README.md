@@ -155,3 +155,9 @@ Ajoutez ensuite la page à l'écran d'accueil depuis Chrome (Android) ou Safari
 (iOS). Sur Android, Chrome propose **Installer l'application** ou **Ajouter à
 l'écran d'accueil** dans le menu `⋮`. L'accès Tailscale reste privé et chiffré
 ; il ne demande aucun port ouvert sur Internet.
+
+### Réseau et source du compteur
+
+L'installation conserve par défaut les profils réseau et le fichier `/etc/solaire-network.env` existants. La configuration des interfaces dédiées est une opération distincte, proposée uniquement si l'installateur est lancé avec `SOLAR_CONFIGURE_NETWORK=yes` et les paramètres adaptés à l'installation.
+
+La régulation utilise le Smart Meter Zendure quand `smart_meter_grid.host` est renseigné dans la configuration. Sans cette adresse, elle conserve le fonctionnement Shelly existant. Une mesure Zendure indisponible bloque les commandes ; elle ne bascule pas silencieusement sur le Shelly. Avant d'activer la gestion, valider la source et le sens des mesures pour l'installation concernée.

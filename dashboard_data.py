@@ -1,5 +1,6 @@
 """Read-only, shared web reports. No device connections and no invented samples."""
 import csv
+import json
 import os
 import socket
 import subprocess
@@ -13,6 +14,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from battery_monitor import number, household
+from annual_edf_comparison import update_comparison, annual_linky_indexes
 
 
 BATTERY_USABLE_CAPACITY_KWH = 5.76
@@ -53,8 +55,29 @@ def period_bounds(period, now):
         return midnight-timedelta(days=1), midnight
     if period == 'week':
         return midnight-timedelta(days=6), now
+    if period.startswith('day:'):
+        value = period[4:]
+        try:
+            start = datetime.strptime(value, '%Y-%m-%d')
+            if start.strftime('%Y-%m-%d') != value or start > midnight:
+                raise ValueError
+        except ValueError:
+            raise ValueError('Jour invalide') from None
+        return start, min(start + timedelta(days=1), now)
     if period == 'month':
         return midnight.replace(day=1), now
+    if period.startswith('month:'):
+        value = period[6:]
+        try:
+            if len(value) != 7 or value[4] != '-' or not (value[:4]+value[5:]).isdigit():
+                raise ValueError
+            start = datetime(int(value[:4]), int(value[5:]), 1)
+            if start > midnight.replace(day=1):
+                raise ValueError
+            end = datetime(start.year + (start.month == 12), start.month % 12 + 1, 1)
+        except (ValueError, OverflowError):
+            raise ValueError('Mois invalide') from None
+        return start, min(end, now)
     if period == 'year':
         return midnight.replace(month=1, day=1), now
     raise ValueError('Période inconnue')
@@ -275,9 +298,12 @@ class DashboardData:
                                battery_charge_w=number(b.get('charge_w')),
                                battery_discharge_w=number(b.get('discharge_w'))))
         production, pv_seconds = integrate(points,'production_w',start,end)
+        maison_pv, _ = integrate(points, 'pv1_w', start, end)
+        cabanon_pv, _ = integrate(points, 'pv2_w', start, end)
         consumption, consumption_seconds = integrate(points, 'consumption_w', start, end)
         exported, grid_seconds = integrate(points,'export_w',start,end)
-        billing = index_energy(dated_rows(self.base/'linky_index_log.csv'),start,end) if enabled('linky') else index_energy([],start,end)
+        linky_rows = dated_rows(self.base/'linky_index_log.csv') if enabled('linky') else []
+        billing = index_energy(linky_rows, start, end)
         tariffs = cfg.get('tarifs_edf',{})
         annual_readings = cfg.get('annual_real_readings', {})
         if not isinstance(annual_readings, dict):
@@ -285,11 +311,30 @@ class DashboardData:
         annual_reference = annual_readings.get('reference_2025', {})
         if not isinstance(annual_reference, dict):
             annual_reference = {}
+        edf_comparison = annual_readings.get('edf_comparison', {})
+        if not isinstance(edf_comparison, dict):
+            edf_comparison = {}
+        if period == 'year':
+            try:
+                historical = json.loads((self.base/'edf_index_history.json').read_text(encoding='utf-8'))
+                refreshed = update_comparison(edf_comparison, historical,
+                    linky_rows, now, tariffs, annual_reference)
+                if refreshed:
+                    edf_comparison = refreshed
+            except (OSError, ValueError, TypeError):
+                pass
+        # A dated comparison belongs only to its own calendar year.
+        report_year = datetime.fromtimestamp(start).year
+        if str(edf_comparison.get('through') or '')[:4] != str(report_year):
+            edf_comparison = {}
         # A manually entered annual total is the reference history.  Once an
         # automatic baseline is set, only measurements after that precise
         # moment are appended.  This makes the annual page progress every day
         # without ever counting the old history twice.
         annual_display = dict(annual_readings)
+        # Do not present last year's manually imported totals as this year's.
+        if str(annual_readings.get('start') or '')[:4] != str(report_year):
+            annual_display = {}
         automatic_baseline = annual_readings.get('automatic_baseline', {})
         if not isinstance(automatic_baseline, dict):
             automatic_baseline = {}
@@ -320,7 +365,7 @@ class DashboardData:
                 base, source_at, _ = annual_source(name)
                 if base is None or source_at is None:
                     return None
-                added = index_energy(dated_rows(self.base/'linky_index_log.csv'), source_at, end)[index_key] if enabled('linky') else None
+                added = index_energy(linky_rows, source_at, end)[index_key] if enabled('linky') else None
                 return base + (added or 0.0)
             automatic_label = min((annual_source(name)[2] for name in ('hp_kwh', 'hc_kwh', 'production_kwh', 'export_kwh', 'battery_charge_kwh', 'battery_discharge_kwh') if annual_source(name)[2]), default=None)
             annual_display.update(
@@ -333,6 +378,18 @@ class DashboardData:
                 battery_discharge_kwh=annual_plus('battery_discharge_kwh', battery_key='ac_discharge_kwh'),
                 automatic_from=automatic_label,
             )
+        if period == 'year' and enabled('linky'):
+            live_annual = annual_linky_indexes(
+                linky_rows, start, end,
+                annual_readings.get('edf_index_origin'))
+            if live_annual:
+                annual_display['as_of'] = now.date().isoformat()
+                annual_display['import_from'] = start_dt.date().isoformat()
+                annual_display['import_observed_at'] = datetime.fromtimestamp(live_annual['timestamp']).isoformat(timespec='seconds')
+                annual_display['hp_kwh'] = live_annual['hp_kwh']
+                annual_display['hc_kwh'] = live_annual['hc_kwh']
+            elif isinstance(annual_readings.get('edf_index_origin'), dict):
+                annual_display['hp_kwh'] = annual_display['hc_kwh'] = None
         hp_rate, hc_rate = number(tariffs.get('hp_eur_kwh')),number(tariffs.get('hc_eur_kwh'))
         energy_cost = None
         if billing['import_kwh'] is not None and hp_rate is not None and hc_rate is not None and hp_rate>0 and hc_rate>0:
@@ -346,6 +403,8 @@ class DashboardData:
         # energy available to the house after conversion losses.
         battery_charge = totals['ac_charge_kwh'] if totals['battery_seconds'] else None
         battery_discharge = totals['ac_discharge_kwh'] if totals['battery_seconds'] else None
+        if not enabled('battery'):
+            battery_charge = battery_discharge = 0.0
         # The state of charge is the only trustworthy way to say what is
         # available in the battery now.  Do not mistake an accumulated flow
         # for stored energy.
@@ -375,13 +434,8 @@ class DashboardData:
         local_energy = None
         battery_retained_or_loss = None
         avoided_cost = None
-        if battery_charge is not None and battery_discharge is not None:
+        if solar_after_export is not None and battery_charge is not None and battery_discharge is not None:
             battery_retained_or_loss = battery_charge-battery_discharge
-        elif not enabled('battery'):
-            # No battery flow is expected. Missing readings from an enabled
-            # battery must instead leave the financial balance unknown.
-            battery_retained_or_loss = 0.0
-        if solar_after_export is not None and battery_retained_or_loss is not None:
             # A negative balance means that the house also used energy stored
             # before the start of the selected period.
             local_energy = max(0.0, solar_after_export-battery_retained_or_loss)
@@ -391,8 +445,21 @@ class DashboardData:
         days = (end_dt.date()-start_dt.date()).days + (0 if end_dt.time()==datetime.min.time() else 1)
         daily_fee = number(tariffs.get('abonnement_journalier_eur'))
         subscription = None if daily_fee is None else max(0,days)*daily_fee
+        daily = []
+        if period == 'week':
+            for offset in range(7):
+                day = start_dt + timedelta(days=offset)
+                day_start, day_end = day.timestamp(), min(day + timedelta(days=1), end_dt).timestamp()
+                item = {'date': day.date().isoformat()}
+                for field, key in (('production_kwh', 'production_w'), ('production_maison_kwh', 'pv1_w'), ('production_cabanon_kwh', 'pv2_w'), ('consumption_kwh', 'consumption_w'), ('export_kwh', 'export_w')):
+                    item[field] = integrate(points, key, day_start, day_end)[0]
+                if not enabled('shelly2'):
+                    item['production_cabanon_kwh'] = None
+                daily.append(item)
         return dict(period=period, from_time=start_dt.isoformat(), to_time=end_dt.isoformat(),
+                    daily=daily,
                     updated_at=now.isoformat(timespec='seconds'), production_kwh=production,
+                    production_maison_kwh=maison_pv, production_cabanon_kwh=cabanon_pv if enabled('shelly2') else None,
                     production_complete=complete and not any(p['production_partial'] or p['production_w'] is None for p in points if start <= p['stamp'] <= end), export_kwh=exported, pv_seconds=pv_seconds,
                     grid_seconds=grid_seconds, billing=billing, energy_cost=energy_cost,
                     subscription=subscription, total_cost=None if energy_cost is None or subscription is None else energy_cost+subscription,
@@ -414,6 +481,8 @@ class DashboardData:
                         start=annual_display.get('start'),
                         as_of=annual_display.get('as_of'),
                         automatic_from=annual_display.get('automatic_from'),
+                        import_from=annual_display.get('import_from'),
+                        import_observed_at=annual_display.get('import_observed_at'),
                         hp_kwh=number(annual_display.get('hp_kwh')),
                         hc_kwh=number(annual_display.get('hc_kwh')),
                         production_kwh=number(annual_display.get('production_kwh')),
@@ -423,6 +492,15 @@ class DashboardData:
                         battery_start=annual_display.get('battery_start'),
                         battery_end=annual_display.get('battery_end'),
                         savings_eur=number(annual_display.get('savings_eur')),
+                        edf_comparison=dict(
+                            through=edf_comparison.get('through'),
+                            reference_year=edf_comparison.get('reference_year'),
+                            cost_reduction_eur=number(edf_comparison.get('cost_reduction_eur')),
+                            energy_reduction_kwh=number(edf_comparison.get('energy_reduction_kwh')),
+                            calculation=edf_comparison.get('calculation'),
+                            cost_note=edf_comparison.get('cost_note'),
+                            estimated_periods=edf_comparison.get('estimated_periods') if isinstance(edf_comparison.get('estimated_periods'), list) else [],
+                        ),
                         reference_2025=dict(
                             consumption_start=annual_reference.get('consumption_start'),
                             end=annual_reference.get('end'),
@@ -527,8 +605,22 @@ class DashboardData:
         for name in ('linky','shelly','battery','shelly2','tp_link','tongou_relay','hoymiles_proxy','esp_router'):
             item=self.config.get(name,{})
             result[name]={k:item.get(k) for k in ('enabled','host','reverse')}
+        result['shelly2']['reverse'] = bool(self.config.get('shelly2', {}).get('reverse'))
+        result['shelly']['pv_reverse'] = bool(self.config.get('shelly', {}).get('pv_reverse'))
+        result['shelly']['grid_export_positive'] = bool(self.config.get('shelly', {}).get('grid_export_positive'))
         result['esp_devices'] = self.esp_devices()
         result['wireless_interfaces'] = self.wireless_interfaces()
+        result['raspberry_service_enabled'] = None
+        try:
+            if 'Raspberry Pi' in Path('/proc/device-tree/model').read_text(errors='ignore'):
+                check = subprocess.run(['/usr/bin/systemctl', 'is-enabled', 'boite-noire-hoymiles.service'], capture_output=True, text=True, timeout=3, check=False)
+                state = check.stdout.strip()
+                if state in ('enabled', 'enabled-runtime'):
+                    result['raspberry_service_enabled'] = state == 'enabled'
+                elif state in ('disabled', 'masked'):
+                    result['raspberry_service_enabled'] = False
+        except (OSError, subprocess.SubprocessError):
+            pass
         try:
             result['autostart'] = autostart_status(self.base)
         except OSError:

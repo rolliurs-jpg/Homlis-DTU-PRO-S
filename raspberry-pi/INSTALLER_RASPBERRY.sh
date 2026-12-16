@@ -32,11 +32,27 @@ sudo apt install -y python3-venv
 mkdir -p "$INSTALL_DIR/raspberry-pi" "$INSTALL_DIR/home_assistant"
 FILES=(
   boite_noire_hoymiles.py mobile_dashboard.py dashboard_data.py dashboard_ui.html
-  autostart.py monitoring.py energy_analysis.py battery_monitor.py
-  surplus_simulation.py surplus_controller.py dtu_control.py tuya_relay.py PAIRER_HOYMILES.py
+  autostart.py monitoring.py energy_analysis.py battery_monitor.py annual_edf_comparison.py smart_grid.py
+  surplus_simulation.py surplus_controller.py dtu_control.py tuya_relay.py ddsu_watchdog.py dtu_generation_watchdog.py PAIRER_HOYMILES.py
   hoymiles_proxy.py local_dtu_probe.py HOYMILES_BLE_LICENSE.txt requirements.txt fond_solaire.png
   icone_panneau_solaire.ico config.example.json README.md
-)
+ )
+# Une mise à jour conserve une copie locale des fichiers précédents et
+# interrompt le service pendant le remplacement des modules.
+SERVICE_WAS_ACTIVE=no
+if systemctl is-active --quiet "$SERVICE_NAME"; then
+  sudo systemctl stop "$SERVICE_NAME"
+  SERVICE_WAS_ACTIVE=yes
+  trap 'if [ "$SERVICE_WAS_ACTIVE" = yes ]; then sudo systemctl start "$SERVICE_NAME"; fi' EXIT
+fi
+if [ -f "$INSTALL_DIR/boite_noire_hoymiles.py" ]; then
+  BACKUP_DIR="$INSTALL_DIR/.sauvegardes/avant-mise-a-jour-$(date +%Y%m%d-%H%M%S)"
+  mkdir -p "$BACKUP_DIR"
+  for file in "${FILES[@]}"; do
+    if [ -f "$INSTALL_DIR/$file" ]; then cp -p "$INSTALL_DIR/$file" "$BACKUP_DIR/$file"; fi
+  done
+  echo "Sauvegarde des fichiers précédents : $BACKUP_DIR"
+fi
 for file in "${FILES[@]}"; do
   install -m 0644 "$SOURCE_DIR/$file" "$INSTALL_DIR/$file"
 done
@@ -72,6 +88,9 @@ sudo install -m 0644 \
   "$INSTALL_DIR/raspberry-pi/solaire-network-recovery.timer.example" \
   "/etc/systemd/system/$RECOVERY_TIMER"
 
+# La configuration réseau existante est conservée par défaut.
+# Pour configurer explicitement les interfaces dédiées, définir SOLAR_CONFIGURE_NETWORK=yes.
+if [ "${SOLAR_CONFIGURE_NETWORK:-no}" = "yes" ]; then
 # Verrouille les profils sur leurs interfaces dédiées. Le profil cabanon est
 # aussi fixé sur le BSSID du routeur ESP : un autre point d'accès ou un SSID similaire ne
 # pourra jamais être choisi à sa place. Les mots de passe déjà enregistrés par
@@ -129,9 +148,19 @@ DTU_HOST=$DTU_HOST
 DTU_USB_RESET_COOLDOWN=1800
 EOF
 sudo chmod 0644 "$NETWORK_ENV"
+else
+  echo "Réseaux existants conservés ; aucune modification des profils ni de $NETWORK_ENV."
+fi
 sudo systemctl daemon-reload
-sudo systemctl enable --now "$SERVICE_NAME"
-sudo systemctl enable --now "$RECOVERY_TIMER"
+sudo systemctl enable "$SERVICE_NAME"
+sudo systemctl restart "$SERVICE_NAME"
+SERVICE_WAS_ACTIVE=no
+trap - EXIT
+if [ -f "$NETWORK_ENV" ]; then
+  sudo systemctl enable --now "$RECOVERY_TIMER"
+else
+  echo "Récupération réseau non activée : configuration réseau absente."
+fi
 
 echo
 echo "Installation terminée. Ouvrez : http://ADRESSE_DU_RASPBERRY:8765/"

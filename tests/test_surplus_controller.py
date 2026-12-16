@@ -44,9 +44,11 @@ class ControllerTests(unittest.TestCase):
   c=self.controller();c.evaluate(self.sample(),1000)
   self.assertFalse(c.evaluate(self.sample(1200),1200)['battery_full_confirmed'])
  def test_discharge_and_soc_release(self):
-  for field,value in [('soc_pct',97),('ac_discharge_w',50),('ac_charge_w',80)]:
+  for field,value in [('soc_pct',97),('ac_charge_w',80)]:
    c=self.controller();self.full(c);s=self.sample(1135);s['battery'][field]=value
    self.assertEqual(c.evaluate(s,1135)['hms1000_limit_pct'],100)
+  c=self.controller();self.full(c);s=self.sample(1135);s['battery']['ac_discharge_w']=50
+  self.assertTrue(c.evaluate(s,1135)['battery_full_confirmed'])
  def test_recovery_increases_current_ceiling(self):
   c=self.controller();self.full(c);s=self.sample(1135,grid_w=230);s['proxy']['limit_pct']=2
   self.assertEqual(c.evaluate(s,1135)['hms1000_limit_pct'],22)
@@ -77,8 +79,17 @@ class ControllerTests(unittest.TestCase):
   restored={}
   self.assertTrue(c.network_gate(restored,1010))
   self.assertIn('Liaisons rétablies',restored['reason'])
-  self.assertTrue(c.network_gate({},1120))
-  self.assertFalse(c.network_gate({},1131))
+  self.assertTrue(c.network_gate({},1069))
+  self.assertFalse(c.network_gate({},1070))
+
+ def test_invalid_data_during_wait_restarts_one_minute_delay(self):
+  c=self.controller();c.hold_until=0
+  self.assertTrue(c.network_gate({'write_hold':True},1000))
+  self.assertTrue(c.network_gate({},1010))
+  self.assertTrue(c.network_gate({'write_hold':True},1040))
+  self.assertTrue(c.network_gate({},1050))
+  self.assertTrue(c.network_gate({},1109))
+  self.assertFalse(c.network_gate({},1110))
 
  def combined(self):
   class Dtu: rated_w=2000
@@ -91,7 +102,7 @@ class ControllerTests(unittest.TestCase):
   c=self.combined()
   for t in range(1000,1121,15):r=c.evaluate(self.combined_sample(t),t)
   self.assertEqual(r['controlled_panels'],6)
-  self.assertEqual(r['hms1000_limit_pct'],19);self.assertEqual(r['dtu_limit_pct'],19)
+  self.assertEqual(r['hms1000_limit_pct'],95);self.assertEqual(r['dtu_limit_pct'],95)
  def test_dtu_missing_or_mixed_limits_hold_previous_commands(self):
   c=self.combined();s=self.combined_sample();s['dtu']['port_limits_pct']=[90,100,100,100]
   r=c.evaluate(s,1000)
@@ -109,4 +120,4 @@ class ControllerTests(unittest.TestCase):
   c=self.combined()
   for t in range(1000,1121,15):c.evaluate(self.combined_sample(t),t)
   s=self.combined_sample(1135,330);s['proxy']['limit_pct']=20;s['dtu']['limit_pct']=20;s['dtu']['port_limits_pct']=[20]*4
-  r=c.evaluate(s,1135);self.assertEqual(r['hms1000_limit_pct'],30);self.assertEqual(r['dtu_limit_pct'],30)
+  r=c.evaluate(s,1135);self.assertEqual(r['hms1000_limit_pct'],25);self.assertEqual(r['dtu_limit_pct'],25)

@@ -332,7 +332,18 @@ class MobileDashboard:
         if self.proxy_snapshot is not None:
             payload.setdefault("current", {})["hoymiles_proxy"] = self.proxy_snapshot()
         if self.control_snapshot is not None:
-            payload.setdefault("current", {})["surplus_simulation"] = self.control_snapshot()
+            current = payload.setdefault("current", {})
+            recorded_dtu = (current.get("surplus_simulation") or {}).get("dtu") or {}
+            control = self.control_snapshot()
+            # La lecture Wi-Fi des panneaux et la liaison Modbus de pilotage
+            # sont distinctes : l'une ne doit jamais masquer l'échec de l'autre.
+            if (not current.get("dtu_panel_measurements") and isinstance(recorded_dtu, dict)
+                    and recorded_dtu.get("panels")):
+                current["dtu_panel_measurements"] = {
+                    key: recorded_dtu[key] for key in ("state", "timestamp", "panels")
+                    if key in recorded_dtu
+                }
+            current["surplus_simulation"] = control
         if self.battery_snapshot is not None:
             payload.setdefault("current", {}).update(self.battery_snapshot())
         if self.monitoring is not None:
@@ -474,7 +485,7 @@ class MobileDashboard:
                     if not isinstance(data,dict):
                         raise ValueError('Objet attendu')
                     action=data.get('action')
-                    allowed={'settings','settings_password','tariffs','pause','classic','diagnostic','capture','alarm','manual_edf','export','autostart','surplus_control'}
+                    allowed={'settings','settings_password','tariffs','pause','classic','diagnostic','capture','alarm','manual_edf','export','autostart','surplus_control','raspberry_reboot'}
                     if action not in allowed:
                         raise ValueError('Action inconnue')
                     if action == 'autostart':
@@ -488,7 +499,7 @@ class MobileDashboard:
                     # La régulation ne crée pas de fenêtre sur le Raspberry.
                     # Le bouton reste protégé par le jeton de cette page et
                     # l'accès privé/Tailscale déjà vérifié ci-dessus.
-                    if action not in {'settings','settings_password','tariffs','pause','surplus_control'} and self.client_address[0] not in ('127.0.0.1','::1'):
+                    if action not in {'settings','settings_password','tariffs','pause','surplus_control','raspberry_reboot'} and self.client_address[0] not in ('127.0.0.1','::1'):
                         self.send_error(403,'This action opens a window on the home computer');return
                     if dashboard.ui_action is None:
                         self.send_error(503);return

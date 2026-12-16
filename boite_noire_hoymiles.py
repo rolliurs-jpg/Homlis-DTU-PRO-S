@@ -11,6 +11,7 @@ from surplus_simulation import SurplusSimulation
 surplus_simulation = SurplusSimulation()
 from monitoring import Monitoring, has_measure, open_settings
 import json
+import os
 import re
 import base64
 import hashlib
@@ -73,7 +74,7 @@ except ImportError:
     analyse_period = create_monthly_pdf = simulate_batteries = None
 
 # Version stable destinée à la publication communautaire.
-VERSION = "7.0.69"
+VERSION = "7.0.71"
 DEFAULT_DTU_HOST = "dtu.local"
 # Le DTU répond aux relevés sur son Wi-Fi direct, tandis que son Modbus TCP
 # est exposé sur l'Ethernet derrière le nano-routeur. Les deux chemins ne
@@ -412,6 +413,22 @@ def _write_dashboard_config(updated):
     CONFIG.update(updated)
 
 def dashboard_ui_action(action, _values=None):
+    if action == "raspberry_reboot":
+        try:
+            model = Path('/proc/device-tree/model').read_text(errors='ignore')
+        except OSError:
+            model = ''
+        if 'Raspberry Pi' not in model or not _settings_password_enabled():
+            return {"error": "Redémarrage indisponible : Raspberry et mot de passe des réglages requis."}
+        if not _verify_settings_password((_values or {}).get('password', '')):
+            return {"error": "Mot de passe incorrect."}
+        try:
+            result = subprocess.run(['/usr/bin/systemctl', '--no-block', 'start', 'boite-noire-redemarrage.service'], capture_output=True, text=True, timeout=10, env={**os.environ, 'SYSTEMD_ASK_PASSWORD': '0'})
+            if result.returncode:
+                return {"error": "Redémarrage refusé : autorisation système absente ou service indisponible."}
+        except (OSError, subprocess.TimeoutExpired):
+            return {"error": "Impossible de lancer le redémarrage."}
+        return {"ok": True}
     if action == "settings_password":
         values = _values or {}
         current, new_password = values.get("current_password", ""), values.get("new_password", "")
@@ -1385,44 +1402,31 @@ def _panel_rows_from_dtu_payload(payload):
 
 
 def refresh_dtu_wifi_panels(force=False):
-    """Lit les quatre entrées PV pour le tableau web, sans écrire au DTU."""
+    """Lit les quatre panneaux en Modbus, sans envoyer de consigne."""
     global last_dtu_wifi_panels, last_dtu_wifi_panel_attempt
     now = monotonic()
-    # Décale la lecture Wi-Fi détaillée après un relevé Modbus réussi. Le
-    # prochain cycle du programme arrive une minute plus tard : il respecte
-    # donc largement cette marge sans créer un minuteur supplémentaire.
     if (not force and last_dtu_modbus_success_at
             and now - last_dtu_modbus_success_at < DTU_PANEL_AFTER_MODBUS_DELAY_S):
         return dict(last_dtu_wifi_panels)
-    # Le DTU actualise ses propres données lentement. Une lecture détaillée
-    # toutes les cinq minutes suffit et évite les sollicitations concurrentes
-    # lorsque plusieurs personnes ouvrent le tableau web.
     if not force and now - last_dtu_wifi_panel_attempt < DTU_PANEL_REFRESH_INTERVAL_S:
         return dict(last_dtu_wifi_panels)
     last_dtu_wifi_panel_attempt = now
-    host = str(HOST or "").strip()
+    host = str(CONFIG.get("dtu_modbus_host", "")).strip()
     if not host:
         return dict(last_dtu_wifi_panels)
     try:
-        command, startupinfo, creationflags = _hoymiles_wifi_command(host)
-        # Une seule transaction DTU à la fois : les lectures Modbus, le
-        # secours Wi-Fi et les cartes de panneaux ne doivent pas se chevaucher.
-        with dtu_modbus_lock:
-            result = subprocess.run(command, capture_output=True, text=True, timeout=20,
-                                    startupinfo=startupinfo, creationflags=creationflags)
-        payload = json.loads(result.stdout.strip())
-        if not isinstance(payload, dict) or payload.get("error"):
-            raise RuntimeError("réponse Wi-Fi DTU invalide")
-        panels = _panel_rows_from_dtu_payload(payload)
-        if len(panels) != 4:
-            raise RuntimeError("entrées PV DTU incomplètes")
+        reader = DtuControl(host, lock=dtu_modbus_lock)
+        values = reader.transaction(4, 0x38F5, 12)
+        if len(values) != 12 or any(not isinstance(v, int) or v < 0 or v >= 65535 for v in values):
+            raise ValueError("registres panneaux incomplets")
+        panels = [{"port": i + 1, "voltage_v": values[3*i] / 10.0,
+                   "current_a": values[3*i+1] / 100.0,
+                   "power_w": values[3*i+2] / 10.0} for i in range(4)]
         last_dtu_wifi_panels = {"state": "online", "timestamp": datetime.now().timestamp(),
-                                "panels": panels, "power_w": round(sum(row["power_w"] for row in panels), 1),
-                                "source": "wifi_direct"}
+                                "panels": panels,
+                                "power_w": round(sum(p["power_w"] for p in panels), 1),
+                                "source": "modbus_tcp"}
     except Exception as exc:
-        # Les dernières mesures restent visibles jusqu'à leur expiration ;
-        # une indisponibilité ponctuelle ne rend pas les cartes trompeusement
-        # nulles et n'influence jamais le pilotage.
         previous = dict(last_dtu_wifi_panels)
         previous["last_error"] = type(exc).__name__
         last_dtu_wifi_panels = previous
@@ -4454,6 +4458,17 @@ def refresh_alarm():
     fig.canvas.draw_idle()
 
 def surplus_control_sample():
+    # Compteur réseau local : une mesure absente ou ancienne bloque les commandes.
+    host = str(CONFIG.get("smart_meter_grid", {}).get("host", "")).strip()
+    if host:
+        try:
+            from smart_grid import read_grid
+            grid = read_grid(host)
+            battery, error = battery_monitor.snapshot()
+            return {**grid, "battery": battery, "proxy": proxy_reader.snapshot()}
+        except Exception:
+            return {}
+    # Conserver le fonctionnement des installations sans Smart Meter configuré.
     battery, error = battery_monitor.snapshot()
     values, status = read_shelly_pro_em()
     if values is None:
@@ -4481,6 +4496,17 @@ surplus_controller = SurplusController(proxy_reader, surplus_control_sample,
     native_panels=native_dtu_panels)
 surplus_controller.start()
 atexit.register(surplus_controller.stop)
+
+# Lecture seule indépendante de la régulation : celle-ci peut rester en pause.
+def _panel_readonly_worker():
+    while True:
+        sleep(60)
+        try:
+            refresh_dtu_wifi_panels()
+        except Exception as exc:
+            print("Lecture panneaux indisponible :", type(exc).__name__, flush=True)
+
+threading.Thread(target=_panel_readonly_worker, daemon=True, name="panneaux-lecture").start()
 
 alarm_timer = fig.canvas.new_timer(interval=5000)
 alarm_timer.add_callback(refresh_alarm)

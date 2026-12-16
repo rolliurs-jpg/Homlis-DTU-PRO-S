@@ -488,6 +488,19 @@ def full_charge_days(battery_rows, grid_rows, pv_rows, now):
                     result['discharge_already_active'] = True
         else:
             result.update(battery_cycle(window(battery_rows, battery_stamps, full, cycle_end), full, cycle_end))
+        # Après chaque charge du jour, sélectionner la décharge confirmée qui
+        # lui succède, avec ou sans passage à 100 %. Une charge le lendemain
+        # reste rattachée à la fin du cycle précédent, sans le remplacer.
+        charge_stop = result.get('daily_charge_end_at')
+        if charge_stop is not None and (full is None or charge_stop >= full):
+            later = battery_cycle(
+                window(battery_rows, battery_stamps, charge_stop, cycle_end),
+                charge_stop, cycle_end)
+            if later.get('discharge_at') is not None:
+                if not result['ongoing'] and later.get('recharge_at') is None:
+                    later['cycle_pending'] = False
+                result.update(later)
+                result.pop('discharge_already_active', None)
         results.append(result)
 
     # A discharge beginning on the day of a full charge belongs to that same

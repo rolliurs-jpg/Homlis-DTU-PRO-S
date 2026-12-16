@@ -3,6 +3,10 @@ import math
 import threading
 import time
 
+STABILITY_DELAY_S = 60
+DISCHARGE_RELEASE_S = 90
+MAX_LIMIT_STEP_PCT = 5
+
 class SurplusController:
     def __init__(self, proxy, sample, enabled=False, rated_w=1000, dtu=None, native_panels=0,
                  dtu_poll_interval_s=300):
@@ -24,13 +28,17 @@ class SurplusController:
         # bilan global, mais ne reçoivent jamais de commande de ce programme.
         self.native_panels = max(0, int(native_panels))
         self.full_since = self.last_sample = None
+        self.discharge_since = None
+        self._battery_probe = None
+        self._battery_probe_since = None
+        self._battery_probe_after = 0.0
         self.full = False
         # Après un redémarrage alors que le pilotage est déjà actif, ne pas
-        # envoyer une consigne 100 % avant d'avoir reconstruit deux minutes
+        # envoyer une consigne 100 % avant d'avoir reconstruit une minute
         # de mesures cohérentes.
-        self.hold_until = time.time() + 120 if enabled else 0.0
+        self.hold_until = time.time() + STABILITY_DELAY_S if enabled else 0.0
         # Après une perte de liaison, la reprise doit être automatique mais
-        # prudente : deux minutes de mesures complètes avant toute commande.
+        # prudente : une minute de mesures complètes avant toute commande.
         self._awaiting_measurements = False
         # Dernier état DTU connu. Il est conservé pour l'affichage lorsque
         # la régulation est arrêtée, sans maintenir de trafic Modbus.
@@ -68,7 +76,10 @@ class SurplusController:
             # commandes bloquées jusqu'à avoir des mesures cohérentes.
             # En revanche, une confirmation encore en cours ne traverse pas
             # un trou de mesures.
-            self.full_since = self.last_sample = None
+            self.full_since = self.last_sample = self.discharge_since = None
+            self._battery_probe = None
+            self._battery_probe_since = None
+            self._battery_probe_after = now + 300
             # En contrôle à distance, une mesure momentanément absente ne doit
             # jamais relancer toute la production : on garde les dernières
             # consignes connues jusqu'au prochain échantillon complet.
@@ -83,12 +94,30 @@ class SurplusController:
         # donc l'autoconsommation dès 99 % avec un export stable, mais on ne
         # limite jamais une batterie qui charge encore sans surplus réseau.
         if self.last_sample is not None and not 0 <= b['timestamp']-self.last_sample <= 45:
-            self.full_since, self.full = None, False
+            # Un trou ne doit pas confirmer un plein ; une confirmation déjà
+            # acquise reste valable si le nouvel échantillon indique au moins
+            # 99 %. Les mesures invalides bloquent toujours les commandes.
+            self.full_since = None
+            if b['soc_pct'] < 99:
+                self.full = False
+            self.discharge_since = None
         self.last_sample = b['timestamp']
         terminal_export = (b['soc_pct'] >= 99 and b['ac_discharge_w'] <= 20
                            and s['grid_w'] <= -80)
         charging_without_export = b['ac_charge_w'] > 50 and s['grid_w'] > -80
-        if b['soc_pct'] <= 97 or b['ac_discharge_w'] > 20 or charging_without_export:
+        # Après confirmation, un bref pic de décharge ne doit pas faire
+        # basculer instantanément les deux groupes de 2 % à 100 %.
+        if b['ac_discharge_w'] > 20:
+            if self.discharge_since is None:
+                self.discharge_since = b['timestamp']
+        else:
+            self.discharge_since = None
+        sustained_discharge = (self.discharge_since is not None and
+                               b['timestamp'] - self.discharge_since >= DISCHARGE_RELEASE_S)
+        # À 99 %, une décharge prolongée appelle une hausse progressive de
+        # production (prise en compte dans l'erreur ci-dessous), pas un saut
+        # automatique à 100 % suivi d'une nouvelle confirmation 30 s après.
+        if b['soc_pct'] <= 97 or charging_without_export or (sustained_discharge and b['soc_pct'] < 99):
             self.full_since, self.full = None, False
         elif not self.full:
             battery_at_rest = (b['soc_pct'] >= 98 and b['ac_charge_w'] <= 30
@@ -101,6 +130,9 @@ class SurplusController:
             else:
                 self.full_since = None
         result['battery_full_confirmed'] = self.full
+        if not self.full:
+            self._battery_probe = None
+            self._battery_probe_since = None
         if self.dtu and self.enabled:
             d = s.get('dtu', {})
             try:
@@ -133,19 +165,58 @@ class SurplusController:
             result.update(hms1000_limit_pct=max(1, min(100, round(target))),
                           reason='Batterie pleine ou en finition : régulation des deux panneaux du HMS.')
         if self.dtu and self.enabled and self.full:
-            if abs(s['grid_w']-30) <= 15:
-                a, z = p['limit_pct'], d['limit_pct']
-            elif s['grid_w'] < 15:
-                total = p['power_w'] + d['power_w']
-                desired = max(0, total+s['grid_w']-30)
-                ratio = desired/total if total > 0 else 0
-                a = min(p['limit_pct'], p['power_w']*ratio/self.rated_w*100)
-                z = min(d['limit_pct'], d['power_w']*ratio/self.dtu.rated_w*100)
+            # Piloter par petites corrections sur l'échange réseau observé.
+            # Ne jamais convertir une puissance DTU vieille de plusieurs
+            # minutes directement en un nouveau plafond extrême.
+            last_ack = getattr(self.dtu, 'last_command', None)
+            if last_ack is not None and last_ack != d['limit_pct']:
+                result.update(hms1000_limit_pct=None, dtu_limit_pct=None,
+                              write_hold=True, awaiting_dtu_confirmation=True,
+                              reason='Attente de confirmation des limites DTU avant nouvelle correction.')
+                return result
+            error = s['grid_w'] - 30 + b['ac_discharge_w']
+            step = 0 if abs(error) <= 15 else max(-MAX_LIMIT_STEP_PCT, min(MAX_LIMIT_STEP_PCT, error / (self.rated_w+self.dtu.rated_w)*100))
+            # Une décharge persistante peut être masquée par la bande morte.
+            # Essai unique de +1 % par groupe après 60 s de données continues,
+            # puis observation et retour arrière si la batterie ne réagit pas.
+            probe = self._battery_probe
+            if probe is not None:
+                elapsed = b['timestamp'] - probe['time']
+                proxy_confirmed = p['limit_pct'] == min(100, round(probe['proxy_limit'])+1)
+                if elapsed < 60 or (not proxy_confirmed and elapsed < 180):
+                    result.update(hms1000_limit_pct=None, dtu_limit_pct=None,
+                                  write_hold=True, awaiting_dtu_confirmation=True,
+                                  reason='Observation de la réaction de la batterie après ajustement.')
+                    return result
+                improved = (proxy_confirmed and b['ac_discharge_w'] <= probe['discharge'] - 15
+                            and s['grid_w'] >= probe['grid_w'] - 15)
+                self._battery_probe = None
+                self._battery_probe_since = None
+                self._battery_probe_after = now + 300
+                if not improved:
+                    result.update(hms1000_limit_pct=probe['proxy_limit'],
+                                  dtu_limit_pct=probe['dtu_limit'],
+                                  reason='Décharge inchangée : retour aux limites avant essai.')
+                    return result
+            needs_probe = (abs(error) <= 15 and b['ac_discharge_w'] >= 40 and
+                           s['grid_w'] <= -10 and d['limit_pct'] < 100 and
+                           p['limit_pct'] < 100 and now >= self._battery_probe_after)
+            if needs_probe:
+                if self._battery_probe_since is None:
+                    self._battery_probe_since = b['timestamp']
+                if b['timestamp'] - self._battery_probe_since >= 60:
+                    self._battery_probe = dict(time=b['timestamp'], discharge=b['ac_discharge_w'], grid_w=s['grid_w'],
+                                               proxy_limit=p['limit_pct'], dtu_limit=d['limit_pct'])
+                    result.update(hms1000_limit_pct=min(100, round(p['limit_pct'])+1),
+                                  dtu_limit_pct=min(100, round(d['limit_pct'])+1),
+                                  reason='Essai limité : vérifier la réaction de la batterie.')
+                    return result
             else:
-                step = (s['grid_w']-30)/(self.rated_w+self.dtu.rated_w)*100
-                a, z = p['limit_pct']+step, d['limit_pct']+step
-            result.update(hms1000_limit_pct=max(1,min(100,round(a))), dtu_limit_pct=max(2,min(100,round(z))),
-                          reason='Batterie pleine ou en finition : régulation des six panneaux.')
+                self._battery_probe_since = None
+            a = max(1, min(100, round(p['limit_pct'] + step)))
+            z = max(2, min(100, round(d['limit_pct'] + step)))
+            result.update(hms1000_limit_pct=a, dtu_limit_pct=z,
+                          reason='Batterie pleine : correction progressive des six panneaux.')
         dtu_power = d['power_w'] if self.dtu and self.enabled else 0
         result['uncontrolled_surplus_w'] = round(max(0, -s['grid_w']-p['power_w']-dtu_power), 1)
         if result['uncontrolled_surplus_w'] > 30:
@@ -157,12 +228,14 @@ class SurplusController:
             raise ValueError("Activation attendue : oui ou non")
         with self._lock:
             self.enabled = enabled
-            self.full_since = self.last_sample = None
+            self.full_since = self.last_sample = self.discharge_since = None
+            self._battery_probe = self._battery_probe_since = None
+            self._battery_probe_after = 0.0
             self.full = False
             # Une prise en main après l'arrêt du zéro-injection Hoymiles ne
             # doit jamais commencer par une hausse de production. On conserve
-            # les limites observées pendant deux minutes de mesures stables.
-            self.hold_until = time.time() + 120 if enabled else 0.0
+            # les limites observées pendant une minute de mesures stables.
+            self.hold_until = time.time() + STABILITY_DELAY_S if enabled else 0.0
             self._awaiting_measurements = False
             # La désactivation demande explicitement 100 % au HMS ; le proxy
             # doit donc rester autorisé à transmettre cette unique consigne.
@@ -174,7 +247,7 @@ class SurplusController:
                                controlled_panels=direct_panels, native_panels=self.native_panels,
                                managed_panels=direct_panels + self.native_panels,
                                hms1000_limit_pct=100, dtu_limit_pct=100 if self.dtu else None,
-                               reason="Validation des mesures pendant 2 min : limites actuelles conservées." if enabled else "Gestion arrêtée : retour à 100 % demandé.")
+                               reason="Validation des mesures pendant 1 min : limites actuelles conservées." if enabled else "Gestion arrêtée : retour à 100 % demandé.")
 
     def network_gate(self, result, now):
         """Réarme automatiquement la régulation après le retour des liaisons."""
@@ -186,8 +259,8 @@ class SurplusController:
             return True
         if self._awaiting_measurements:
             self._awaiting_measurements = False
-            self.hold_until = now + 120
-            result['reason'] = 'Liaisons rétablies : validation des mesures pendant 2 min avant reprise automatique.'
+            self.hold_until = now + STABILITY_DELAY_S
+            result['reason'] = 'Liaisons rétablies : validation des mesures pendant 1 min avant reprise automatique.'
             return True
         return now < self.hold_until
 
@@ -220,10 +293,14 @@ class SurplusController:
                 result = self.evaluate(sample, time.time())
                 now = time.time()
                 target = result.get('hms1000_limit_pct')
-                hold = self.network_gate(result, now)
+                # Attendre le retour d'une commande n'est pas une perte de
+                # réseau : ne pas redémarrer le délai de stabilité pour chaque
+                # ajustement confirmé.
+                hold = (True if result.get('awaiting_dtu_confirmation')
+                        else self.network_gate(result, now))
                 if hold:
                     if not result.get('write_hold') and not result.get('reason', '').startswith('Liaisons rétablies'):
-                        result['reason'] = 'Connexion rétablie : délai de stabilité de 2 min avant reprise, aucune commande envoyée.'
+                        result['reason'] = 'Connexion rétablie : délai de stabilité de 1 min avant reprise, aucune commande envoyée.'
                     result['write_hold'] = True
                     result['hold_remaining_s'] = max(0, int(math.ceil(self.hold_until - now)))
                 suppress_writes = hold or bool(result.get('write_hold'))
@@ -241,7 +318,13 @@ class SurplusController:
                     # qu'après une activation explicite de la régulation.
                     if self.enabled and not suppress_writes and result.get('dtu_limit_pct') is not None:
                         try:
+                            previous_command = getattr(self.dtu, 'last_command', None)
                             self.dtu.request_limit(result['dtu_limit_pct'], result['dtu'])
+                            if getattr(self.dtu, 'last_command', None) != previous_command:
+                                # Une seule lecture de confirmation au prochain
+                                # cycle ; en cas d'échec, la cadence normale et
+                                # le blocage de sécurité restent en vigueur.
+                                self._next_dtu_poll_at = min(self._next_dtu_poll_at, now + 30)
                         except Exception as exc:
                             detail = str(exc).strip()
                             result['dtu_command_error'] = type(exc).__name__ + (': ' + detail if detail else '')

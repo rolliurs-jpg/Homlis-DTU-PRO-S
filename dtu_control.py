@@ -1,14 +1,13 @@
-"""DTU-Pro-S Modbus 2023 : limitation temporaire, aucune écriture permanente."""
+"""DTU-Pro/Pro-S Modbus v1.3 : limitation temporaire, sans écriture permanente."""
 import socket
 import struct
 import time
 from contextlib import nullcontext
 
 class DtuControl:
-    # Documentation Modbus Hoymiles 3Gen : C000..C00F sont réservés.
-    # 9D9D est la commande d'écrêtage de puissance active pour tous les
-    # micro-onduleurs reliés au DTU (pourcentage 2..100 pour la gamme HMS).
-    ALL_MICROINVERTERS_POWER_LIMIT = 0x9D9D
+    # Modbus TCP v1.3 : registre D001, fonction 06, limite temporaire
+    # commune à tous les micro-onduleurs associés au DTU.
+    ALL_MICROINVERTERS_POWER_LIMIT = 0xD001
     def __init__(self, host, ports=4, rated_w=2000, lock=None):
         self.host, self.ports, self.rated_w = host, ports, rated_w
         self.lock = lock
@@ -103,15 +102,10 @@ class DtuControl:
         with (self.lock or nullcontext()):
             if isinstance(percent, bool) or not isinstance(percent, int) or not 2 <= percent <= 100:
                 raise ValueError('Limite DTU hors plage')
-            # En Modbus TCP, la commande d'écrêtage documentée est 9D9D avec
-            # la fonction 05 (et non les registres de données Dxxx lus pour
-            # le suivi). C001 est réservé : l'accusé reçu à cette adresse ne
-            # confirmait pas une limitation réellement appliquée. Cette
-            # limite concerne tous les ports du
-            # DTU : un HMS-2000-4T reçoit donc la même consigne sur ses quatre
-            # entrées. C'est une consigne de fonctionnement, pas un réglage
-            # permanent enregistré dans le micro-onduleur.
+            # L'accusé de la fonction 06 confirme uniquement la réception.
+            # L'application effective reste à vérifier lors de la prochaine
+            # lecture des quatre limites temporaires individuelles.
             if self.last_command == percent:
                 return
-            self.transaction(5, self.ALL_MICROINVERTERS_POWER_LIMIT, percent)
+            self.transaction(6, self.ALL_MICROINVERTERS_POWER_LIMIT, percent)
             self.last_command = percent
