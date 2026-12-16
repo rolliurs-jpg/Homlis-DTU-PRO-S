@@ -141,9 +141,17 @@ class DashboardDataTests(unittest.TestCase):
                 "today", datetime(2026, 9, 23, 12, 2))
             self.assertAlmostEqual(report["consumption_kwh"], 0.02, places=5)
             self.assertAlmostEqual(report["billing"]["hp_kwh"], 0.003333333, places=5)
-            self.assertGreater(report["local_energy_kwh"], 0)
-            self.assertGreater(report["avoided_cost_eur"], 0)
+            self.assertAlmostEqual(report["local_energy_kwh"], 1 / 60)
+            self.assertAlmostEqual(report["avoided_cost_eur"], 0.2142 / 60)
+            self.assertEqual(report["battery_retained_or_loss_kwh"], 0.0)
             self.assertEqual(report["tariffs"]["hc_eur_kwh"], 0.1589)
+
+            config["battery"]["enabled"] = True
+            missing = DashboardData(root, config, FakeBattery())._report(
+                "today", datetime(2026, 9, 23, 12, 2))
+            self.assertAlmostEqual(missing["solar_after_export_kwh"], 1 / 60)
+            self.assertIsNone(missing["local_energy_kwh"])
+            self.assertIsNone(missing["avoided_cost_eur"])
 
     def test_settings_remains_available_without_desktop_autostart(self):
         config = {

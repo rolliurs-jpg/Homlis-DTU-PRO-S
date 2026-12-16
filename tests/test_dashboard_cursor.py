@@ -11,9 +11,10 @@ class DashboardCursorTests(unittest.TestCase):
         self.assertIn('id="chart-cursor"', source)
         self.assertIn("pointermove", source)
         self.assertIn("showChartCursor", source)
-        self.assertIn("['Production',p.production_w,'var(--blue)']", source)
-        self.assertIn("['Maison',p.consumption_w,'#fff']", source)
-        self.assertIn("['Injection',p.export_w,'var(--gold)']", source)
+        self.assertIn("['production','Production',p.production_w,'var(--blue)']", source)
+        self.assertIn("['house','Maison',p.consumption_w,'#fff']", source)
+        self.assertIn("['import','Achat EDF',p.import_w,'#a78bfa']", source)
+        self.assertIn("['export','Injection',p.export_w,'var(--gold)']", source)
         self.assertIn("battery<0?'var(--red)':'var(--green)'", source)
         self.assertNotIn('class="chart-tooltip"', source)
 

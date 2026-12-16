@@ -375,8 +375,13 @@ class DashboardData:
         local_energy = None
         battery_retained_or_loss = None
         avoided_cost = None
-        if solar_after_export is not None and battery_charge is not None and battery_discharge is not None:
+        if battery_charge is not None and battery_discharge is not None:
             battery_retained_or_loss = battery_charge-battery_discharge
+        elif not enabled('battery'):
+            # No battery flow is expected. Missing readings from an enabled
+            # battery must instead leave the financial balance unknown.
+            battery_retained_or_loss = 0.0
+        if solar_after_export is not None and battery_retained_or_loss is not None:
             # A negative balance means that the house also used energy stored
             # before the start of the selected period.
             local_energy = max(0.0, solar_after_export-battery_retained_or_loss)
