@@ -24,9 +24,10 @@ jobs:
         shell: pwsh
         run: |
           $iss = Get-Content Mon-solaire.iss -Raw
-          $crt = Get-ChildItem "${env:ProgramFiles}\Microsoft Visual Studio" -Recurse -Filter Microsoft.VC*.CRT -Directory | Where-Object { $_.FullName -match '\\x64\\Microsoft\.VC[^\\]*CRT$' } | Sort-Object FullName -Descending | Select-Object -First 1
-          if (-not $crt) { throw 'Bibliothèque Visual C++ introuvable' }
-          $iss = $iss -replace 'C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Redist\\MSVC\\14\.52\.37025\\x64\\Microsoft\.VC145\.CRT', [System.Text.RegularExpressions.Regex]::Escape($crt.FullName).Replace('\\','\')
+          $iss = ($iss -split "`n" | Where-Object { $_ -notmatch 'Microsoft Visual Studio' }) -join "`n"
+          foreach ($dll in @('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')) {
+            Copy-Item "$env:windir\System32\$dll" "build\windows\x64\runner\Release\$dll" -ErrorAction Stop
+          }
           Set-Content -Path build-windows.iss -Value $iss -Encoding utf8
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" build-windows.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
