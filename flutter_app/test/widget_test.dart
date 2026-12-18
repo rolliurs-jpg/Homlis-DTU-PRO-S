@@ -198,7 +198,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Économie solaire + batterie'), findsNothing);
     expect(find.text('Comparaison EDF'), findsOneWidget);
-    expect(find.text('Différence de facture'), findsOneWidget);
+    expect(find.text('Économie EDF estimée par rapport à 2025'), findsOneWidget);
     expect(find.text('25,00 €'), findsOneWidget);
     expect(find.text('Certains relevés EDF ne proviennent pas de mesures directes.'), findsOneWidget);
     await tester.tap(find.text('Batterie'));
