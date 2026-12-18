@@ -1,0 +1,37 @@
+name: Construire Mon solaire Windows
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build-windows.yml'
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Compiler l'application
+        working-directory: flutter_app
+        run: |
+          flutter pub get
+          flutter build windows --release
+      - name: Créer l'installateur
+        working-directory: flutter_app
+        shell: pwsh
+        run: |
+          $iss = Get-Content Mon-solaire.iss -Raw
+          $crt = Get-ChildItem "${env:ProgramFiles}\Microsoft Visual Studio" -Recurse -Filter Microsoft.VC*.CRT -Directory | Where-Object { $_.FullName -match '\\x64\\Microsoft\.VC[^\\]*CRT$' } | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $crt) { throw 'Bibliothèque Visual C++ introuvable' }
+          $iss = $iss -replace 'C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Redist\\MSVC\\14\.52\.37025\\x64\\Microsoft\.VC145\.CRT', [System.Text.RegularExpressions.Regex]::Escape($crt.FullName).Replace('\\','\')
+          Set-Content -Path build-windows.iss -Value $iss -Encoding utf8
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" build-windows.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mon-solaire-Windows
+          path: flutter_app/Mon-solaire-0.1.20-Windows-x64-Setup.exe
+          if-no-files-found: error
