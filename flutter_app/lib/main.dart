@@ -465,7 +465,7 @@ class _DashboardState extends State<Dashboard> {
       box('Comparaison EDF', [
         if (comparisonDate != null && comparisonYear is int) ...[
           info('Du 1er janvier au $comparisonDate, comparé à la même période en $comparisonYear.'),
-          row('Différence de facture', number(comparison['cost_reduction_eur'],'€',decimals:2), color:green),
+          row('Économie EDF estimée par rapport à 2025', number(comparison['cost_reduction_eur'],'€',decimals:2), color:green),
           row('Baisse des achats EDF', number(comparison['energy_reduction_kwh'],'kWh',decimals:0)),
           if (comparison['estimated_periods'] is List && (comparison['estimated_periods'] as List).isNotEmpty) info('Certains relevés EDF ne proviennent pas de mesures directes.'),
           details(comparison['calculation'] == 'closed_days_linky_edf' ? 'Comparaison actualisée au dernier jour complet. ${comparison['cost_note'] ?? ''} Elle ne mesure pas à elle seule l’économie solaire.' : 'Données EDF arrêtées à la date indiquée ; cette comparaison ne s’actualise pas encore automatiquement et ne mesure pas à elle seule l’économie solaire.'),
