@@ -36,12 +36,32 @@ def annual_linky_indexes(rows, year_start, end, origin=None):
         return None
     if None in base:
         return None
+    # Ignore a temporary all-zero reading only when later readings resume
+    # at or above the preceding cumulative indexes.
+    valid = []
+    previous_pair = base
+    i = 0
+    while i < len(current):
+        pair = (_num(current[i].get('hp_kwh')), _num(current[i].get('hc_kwh')))
+        if pair == (0, 0) and None not in previous_pair and previous_pair != (0, 0):
+            j = i
+            while j < len(current) and (_num(current[j].get('hp_kwh')), _num(current[j].get('hc_kwh'))) == (0, 0):
+                j += 1
+            if j < len(current):
+                following = (_num(current[j].get('hp_kwh')), _num(current[j].get('hc_kwh')))
+                if None not in following and all(following[k] >= previous_pair[k] for k in range(2)):
+                    i = j
+                    continue
+        valid.append(current[i])
+        previous_pair = pair
+        i += 1
+    current = valid
     previous = base
     for row in current:
         pair = (_num(row.get('hp_kwh')), _num(row.get('hc_kwh')))
-        if None in pair or any(pair[i] < previous[i] for i in range(2)):
+        if None in pair or any(pair[i] < previous[i] - 0.025 for i in range(2)):
             return None
-        previous = pair
+        previous = tuple(max(pair[i], previous[i]) for i in range(2))
     latest = current[-1]
     if end - latest['stamp'] > 180:
         return None

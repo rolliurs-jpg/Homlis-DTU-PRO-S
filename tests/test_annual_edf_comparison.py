@@ -14,6 +14,20 @@ class AnnualEdfComparisonTest(unittest.TestCase):
         rows.append({'stamp': now, 'hp_kwh': 104, 'hc_kwh': 22})
         self.assertIsNone(annual_linky_indexes(rows, start, now, origin))
 
+    def test_interruption_zero_et_petit_arrondi(self):
+        start = datetime(2026, 1, 1).timestamp()
+        now = datetime(2026, 12, 18, 18).timestamp()
+        origin = {'date': '2026-01-01', 'hp_kwh': 100, 'hc_kwh': 20}
+        rows = [dict(stamp=now-120, hp_kwh=105, hc_kwh=22),
+                dict(stamp=now-90, hp_kwh=104.99, hc_kwh=22),
+                dict(stamp=now-60, hp_kwh=0, hc_kwh=0),
+                dict(stamp=now, hp_kwh=106, hc_kwh=23)]
+        result = annual_linky_indexes(rows, start, now, origin)
+        self.assertAlmostEqual(result['hp_kwh'], 6)
+        self.assertAlmostEqual(result['hc_kwh'], 3)
+        rows[-1]['hp_kwh'] = 1
+        self.assertIsNone(annual_linky_indexes(rows, start, now, origin))
+
     def setUp(self):
         self.baseline = {'through': '2026-12-13', 'reference_year': 2025,
                          'energy_reduction_kwh': 1610, 'cost_reduction_eur': 349}

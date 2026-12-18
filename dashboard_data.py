@@ -126,6 +126,9 @@ def index_energy(rows, start, end):
     interpolation of power. A boundary-straddling interval cannot be assigned
     to the day accurately and is excluded.
     """
+    # A simultaneous zero reading can be a temporary teleinformation outage.
+    # Exclude it so the return of cumulative indexes is not counted as usage.
+    rows = [r for r in rows if not (number(r.get('hc_kwh')) == 0 and number(r.get('hp_kwh')) == 0)]
     hc = hp = seconds = 0.0
     first = last = None
     for a,b in zip(rows, rows[1:]):
