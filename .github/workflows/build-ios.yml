@@ -1,0 +1,27 @@
+name: Construire Mon solaire iOS
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/build-ios.yml'
+      - 'flutter_app/**'
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Compiler l'application iOS sans signature
+        working-directory: flutter_app
+        run: |
+          flutter pub get
+          flutter build ios --release --no-codesign
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mon-solaire-iOS-non-signe
+          path: flutter_app/build/ios/iphoneos/Runner.app
+          if-no-files-found: error
