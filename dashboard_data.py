@@ -583,7 +583,7 @@ class DashboardData:
              'Liaison Wi-Fi directe vers le DTU',
              ('TP-Link / réseau local', 'DTU local')),
             ('wlan2', 'Alfa · antenne Wi-Fi solaire cabanon',
-             'USB 3.0 obligatoire · liaison Wi-Fi vers le cabanon',
+             'Liaison Wi-Fi vers le cabanon',
              ('Clé USB : aucune adresse Livebox propre',
               'Routeur ESP', 'Proxy Hoymiles')),
         )
