@@ -296,33 +296,43 @@ def charge_end(rows, start, stop):
     return confirmed
 
 
-def first_daily_charge_end(rows, start, stop):
-    """Premier arrêt confirmé après la charge du jour, sans combler les lacunes."""
+def daily_charge_end_confirmed(rows, start, stop):
+    """Dernier arrêt confirmé d'une charge soutenue, sans combler les lacunes."""
     if start is None:
         return None
-    previous = candidate = None
+    previous = candidate = charge_started = confirmed = None
     active = False
     for row in rows:
         t = row['timestamp']
         if not start <= t <= stop:
             continue
         charge, discharge = number(row.get('charge_w')), number(row.get('discharge_w'))
+        # Une ligne vide ne prouve rien : seules deux mesures valides espacées
+        # de 45 secondes au plus permettent de poursuivre la confirmation.
+        if charge is None or discharge is None:
+            continue
         if previous is not None and (t <= previous or t - previous > 45):
             active = False
             candidate = None
-        if charge is None or discharge is None:
-            active = False
-            candidate = None
-        elif charge - discharge > 20:
-            active = True
+            charge_started = None
+        if charge - discharge > 20:
+            if charge_started is None:
+                charge_started = t
+            if t - charge_started >= 120:
+                active = True
             candidate = None
         elif active:
             if candidate is None:
                 candidate = t
             if t - candidate >= 120:
-                return candidate
+                confirmed = candidate
+                active = False
+                charge_started = None
+                candidate = None
+        else:
+            charge_started = None
         previous = t
-    return None
+    return confirmed
 
 
 def daily_charge_start(rows):
@@ -464,7 +474,7 @@ def full_charge_days(battery_rows, grid_rows, pv_rows, now):
                       ongoing=day == datetime.fromtimestamp(now).date())
         result['charge_start_at'], result['charge_start_already_active'] = daily_charge_start(
             window(battery_rows, battery_stamps, start, stop))
-        result['daily_charge_end_at'] = first_daily_charge_end(
+        result['daily_charge_end_at'] = daily_charge_end_confirmed(
             window(battery_rows, battery_stamps, start, stop), result['charge_start_at'], stop)
         # Solar production belongs to the calendar day, not only to days when
         # the battery happened to reach 100 %.  This keeps a cloudy day's
