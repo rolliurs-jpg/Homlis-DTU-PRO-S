@@ -25,3 +25,4 @@ jobs:
           name: Mon-solaire-iOS-non-signe
           path: flutter_app/build/ios/iphoneos/Runner.app
           if-no-files-found: error
+# Compilation de contrôle sans certificat Apple.
