@@ -1,5 +1,5 @@
 name: Construire Mon solaire Windows
-# Compilation de la version avec le libellé EDF simplifié.
+# Compilation de la version avec le bilan batterie corrigé.
 on:
   workflow_dispatch:
   push:
