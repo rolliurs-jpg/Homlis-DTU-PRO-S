@@ -61,7 +61,7 @@ class DashboardDataTests(unittest.TestCase):
             self.assertIsNone(annual['edf_comparison']['cost_reduction_eur'])
             self.assertIsNone(annual['edf_comparison']['through'])
 
-    def test_wireless_interfaces_describe_required_usb_ports(self):
+    def test_wireless_interfaces_describe_connections(self):
         completed = type('Completed', (), {
             'returncode': 0,
             'stdout': 'wlan1:connected\nwlan2:connected\n',
@@ -71,7 +71,7 @@ class DashboardDataTests(unittest.TestCase):
         self.assertEqual([link['interface'] for link in links], ['wlan1', 'wlan2'])
         self.assertTrue(all(link['connected'] for link in links))
         self.assertIn('Liaison Wi-Fi directe', links[0]['role'])
-        self.assertIn('USB 3.0 obligatoire', links[1]['role'])
+        self.assertEqual('Liaison Wi-Fi vers le cabanon', links[1]['role'])
         self.assertIn('TP-Link', links[0]['references'][0])
         self.assertIn('aucune adresse Livebox propre', links[1]['references'][0])
 

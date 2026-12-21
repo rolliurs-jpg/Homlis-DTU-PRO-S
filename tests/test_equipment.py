@@ -22,7 +22,8 @@ class EquipmentTests(TestCase):
     def namespace(self, linky, shelly):
         ns = {'CONFIG': {'linky': {'enabled': linky}, 'shelly': {'enabled': shelly},
                          'tarifs_edf': {'plages_hc': ''}}, 'math': math,
-              'datetime': datetime, 'timedelta': timedelta, 'calendar': calendar}
+              'datetime': datetime, 'timedelta': timedelta, 'calendar': calendar,
+              'smart_grid_history': None}
         functions(ns, 'equipment_enabled', 'equipment_status', 'finite_mobile_value',
                   'automatic_energy_series', 'mobile_point', 'save_config')
         return ns

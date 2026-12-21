@@ -306,6 +306,7 @@ class MobileDashboard:
         self.proxy_snapshot = None
         self.control_snapshot = None
         self.battery_snapshot = None
+        self.grid_snapshot = None
         self.battery_report = None
         self.data_service = None
         self.ui_action = None
@@ -346,6 +347,29 @@ class MobileDashboard:
             current["surplus_simulation"] = control
         if self.battery_snapshot is not None:
             payload.setdefault("current", {}).update(self.battery_snapshot())
+        if self.grid_snapshot is not None:
+            current = payload.setdefault("current", {})
+            try:
+                grid = self.grid_snapshot()
+                power = float(grid['grid_w'])
+                current['import_w'] = max(0.0, power)
+                current['export_w'] = max(0.0, -power)
+                current['grid_source'] = 'Smart Meter Zendure'
+                current['grid_timestamp'] = grid['timestamp']
+                production = _clean_number(current.get('production_w'))
+                charge = _clean_number(current.get('battery_ac_charge_w'))
+                discharge = _clean_number(current.get('battery_ac_discharge_w'))
+                if production is not None and charge is not None and discharge is not None:
+                    house = production + power + discharge - charge
+                    current['consumption_w'] = max(0.0, house) if house >= -30 else None
+                else:
+                    current['consumption_w'] = None
+                current['display_consumption_w'] = current['consumption_w']
+                current['consumption_partial'] = False
+            except Exception:
+                current.update(import_w=None, export_w=None, consumption_w=None,
+                               display_consumption_w=None, grid_source='Smart Meter Zendure indisponible',
+                               grid_timestamp=None, consumption_partial=False)
         if self.monitoring is not None:
             payload["monitoring"] = self.monitoring()
         return payload

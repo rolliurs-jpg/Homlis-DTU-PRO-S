@@ -92,7 +92,7 @@ DTU_PANEL_AFTER_MODBUS_DELAY_S = 45
 # La télémétrie détaillée (puissance par panneau) suit la cadence native du
 # DTU. Elle ne doit jamais être demandée à chaque rafraîchissement du site.
 DTU_PANEL_REFRESH_INTERVAL_S = 300
-INTERVAL_MS = 60000
+INTERVAL_MS = 30000
 MAX_VISIBLE_POINTS = 300
 DIRECT_WINDOW_HOURS = 4
 MAX_DTU_LIMIT_PCT = 120.0
@@ -529,6 +529,10 @@ if MobileDashboard is not None and mobile_cfg.get("enabled", True):
     mobile_dashboard.proxy_snapshot = proxy_reader.snapshot
     mobile_dashboard.control_snapshot = lambda: surplus_controller.snapshot() if surplus_controller is not None else {}
     mobile_dashboard.battery_snapshot = dashboard_battery_snapshot
+    smart_meter_host = str(CONFIG.get("smart_meter_grid", {}).get("host", "")).strip()
+    if smart_meter_host:
+        from smart_grid import read_grid
+        mobile_dashboard.grid_snapshot = lambda: read_grid(smart_meter_host)
     mobile_dashboard.battery_report = battery_monitor.full_charge_report
     mobile_dashboard.ui_action = dashboard_ui_action
     if DashboardData is not None:
@@ -647,6 +651,9 @@ def mobile_point(index):
     if shelly_grid is not None:
         export_positive = bool(CONFIG.get("shelly", {}).get("grid_export_positive", False))
         import_signed = -shelly_grid if export_positive else shelly_grid
+    smart_active, smart_value = smart_grid_history.at(times[index]) if smart_grid_history else (False, None)
+    if smart_active:
+        import_signed = smart_value
     consumption = None
     if shelly_pv is not None and import_signed is not None:
         consumption = max(0.0, shelly_pv + import_signed)
@@ -689,6 +696,7 @@ def mobile_point(index):
         "consumption_partial": consumption is None and partial_house is not None,
         "import_w": None if import_signed is None else max(0.0, import_signed),
         "export_w": None if import_signed is None else max(0.0, -import_signed),
+        "grid_source": "Smart Meter Zendure" if smart_active else "Shelly Pro EM",
         "linky_w": finite_mobile_value(linky_power[index]) if equipment_enabled("linky") else None,
     }
 
@@ -943,6 +951,17 @@ def ensure_csv_schema():
 
 
 ensure_csv_schema()
+
+from smart_grid_history import SmartGridHistory
+_smart_host = str(CONFIG.get("smart_meter_grid", {}).get("host", "")).strip()
+smart_grid_history = SmartGridHistory(BASE, _smart_host) if _smart_host else None
+
+def record_smart_grid(when):
+    if smart_grid_history is not None:
+        try:
+            smart_grid_history.record(when)
+        except OSError as exc:
+            print("Historique Smart Meter indisponible :", exc, flush=True)
 
 
 def parse_history_row(row):
@@ -4000,6 +4019,7 @@ def update(_):
     if dtu_maintenance_paused:
         paused_at = datetime.now()
         paused_limit = power_limit[-1] if power_limit else DEFAULT_DTU_LIMIT_PCT
+        record_smart_grid(paused_at)
         times.append(paused_at)
         ac_power.append(float("nan"))
         grid_power.append(float("nan"))
@@ -4118,6 +4138,7 @@ def update(_):
             limit_w = measured_dtu["limit_pct"]
         limit_w = safe_dtu_limit_pct(limit_w)
         limit_note = ""
+        record_smart_grid(now)
         times.append(now)
         ac_power.append(ac)
         grid_power.append(grid)
@@ -4197,6 +4218,7 @@ def update(_):
         # restent valides : elles doivent continuer à alimenter le graphique et
         # le CSV. Seules les valeurs réellement fournies par le DTU sont vides.
         failed_limit = power_limit[-1] if power_limit else DEFAULT_DTU_LIMIT_PCT
+        record_smart_grid(failed_at)
         times.append(failed_at)
         ac_power.append(float("nan"))
         grid_power.append(float("nan"))

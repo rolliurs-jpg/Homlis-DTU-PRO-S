@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from battery_monitor import number, household
+from smart_grid_history import SmartGridHistory
 from annual_edf_comparison import update_comparison, annual_linky_indexes
 
 
@@ -107,6 +108,8 @@ def integrate(points, key, start, end):
         left, right = a['stamp'], b['stamp']
         dt = right-left
         pa, pb = number(a.get(key)), number(b.get(key))
+        if key in ('import_w', 'export_w', 'consumption_w') and a.get('grid_source') != b.get('grid_source'):
+            continue
         if not 0 < dt <= 180 or pa is None or pb is None:
             continue
         lo, hi = max(start, left), min(end, right)
@@ -251,6 +254,8 @@ class DashboardData:
         start_dt, end_dt = period_bounds(period, now)
         start,end = start_dt.timestamp(),end_dt.timestamp()
         rows = dated_rows(self.base/'hoymiles_log.csv')
+        smart_host = str(self.config.get('smart_meter_grid', {}).get('host', '')).strip()
+        smart_history = SmartGridHistory(self.base, smart_host) if smart_host else None
         with self.battery.lock:
             battery_rows = list(self.battery.rows)
         stamps = [r['timestamp'] for r in battery_rows]
@@ -271,6 +276,9 @@ class DashboardData:
             grid = number(r.get('shelly_b_w')) if enabled('shelly') else None
             if grid is not None and cfg.get('shelly',{}).get('grid_export_positive'):
                 grid = -grid
+            smart_active, smart_value = smart_history.at(datetime.fromtimestamp(r['stamp'])) if smart_history else (False, None)
+            if smart_active:
+                grid = smart_value
             if extended:
                 pv1 = shelly_pv
                 pv2 = number(b.get('pv2_w')) if enabled('shelly2') else (0.0 if complete else None)
@@ -292,6 +300,7 @@ class DashboardData:
                 consumption = None if shelly_pv is None or grid is None else max(0.0, shelly_pv+grid)
                 partial_house = None
             points.append(dict(stamp=r['stamp'], timestamp=datetime.fromtimestamp(r['stamp']).isoformat(),
+                               grid_source='Smart Meter Zendure' if smart_active else 'Shelly Pro EM',
                                production_w=pv, production_partial=pv_partial, pv1_w=pv1, pv2_w=pv2,
                                consumption_w=consumption,
                                display_consumption_w=consumption if consumption is not None else partial_house,
@@ -587,12 +596,23 @@ class DashboardData:
              ('Clé USB : aucune adresse Livebox propre',
               'Routeur ESP', 'Proxy Hoymiles')),
         )
+        # Keep client IDs stable while checking the configured Alfa interface.
+        alfa_device = 'wlan2'
+        try:
+            for line in Path('/etc/solaire-network.env').read_text().splitlines():
+                if line.startswith('ALFA_DEVICE='):
+                    alfa_device = line.split('=', 1)[1].strip().strip(chr(34) + chr(39)).lower()
+        except OSError:
+            pass
         result = []
         for interface, name, role, references in links:
-            connected = states.get(interface) == 'connected'
-            if interface not in states:
+            actual_interface = alfa_device if interface == 'wlan2' else interface
+            connected = states.get(actual_interface) == 'connected'
+            if interface == 'wlan1' and alfa_device == 'wlan1':
+                connected = False
+            elif actual_interface not in states:
                 try:
-                    connected = Path('/sys/class/net', interface, 'operstate').read_text().strip() == 'up'
+                    connected = Path('/sys/class/net', actual_interface, 'operstate').read_text().strip() == 'up'
                 except OSError:
                     connected = False
             result.append(dict(interface=interface, name=name, role=role,

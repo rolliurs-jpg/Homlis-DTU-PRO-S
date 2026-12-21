@@ -191,7 +191,8 @@ class BatteryCycleTests(unittest.TestCase):
         self.assertIsNone(report['full_at'])
         self.assertIsNone(report['recharge_at'])
         self.assertEqual(report['charge_start_at'], start)
-        self.assertEqual(report['daily_charge_end_at'], start+600)
+        # La fin retenue est le premier relevé sans charge, une fois confirmée.
+        self.assertEqual(report['daily_charge_end_at'], start+615)
 
     def test_fin_charge_du_jour_inconnue_si_arret_non_confirme(self):
         start = datetime(2026, 12, 7, 8, 28).timestamp()

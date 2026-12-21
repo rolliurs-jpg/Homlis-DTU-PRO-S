@@ -6,6 +6,16 @@ import time
 STABILITY_DELAY_S = 60
 DISCHARGE_RELEASE_S = 90
 MAX_LIMIT_STEP_PCT = 5
+GRID_IMPORT_TARGET_W = 0
+CHARGING_EXPORT_THRESHOLD_W = -100
+CHARGING_EXPORT_CONFIRM_S = 60
+CHARGING_CONTROL_STEP_INTERVAL_S = 60
+CHARGING_IMPORT_RELEASE_W = 50
+HIGH_EXPORT_THRESHOLD_W = -300
+HIGH_EXPORT_CONFIRM_S = 30
+HIGH_EXPORT_MAX_STEP_PCT = 15
+CABANON_PRIORITY_INTERVAL_S = 120
+CABANON_PRIORITY_START_HOUR = 12
 
 class SurplusController:
     def __init__(self, proxy, sample, enabled=False, rated_w=1000, dtu=None, native_panels=0,
@@ -33,6 +43,11 @@ class SurplusController:
         self._battery_probe_since = None
         self._battery_probe_after = 0.0
         self.full = False
+        self._charging_export_since = None
+        self._charging_control = False
+        self._charging_last_step = None
+        self._high_export_since = None
+        self._cabanon_priority_after = 0.0
         # Après un redémarrage alors que le pilotage est déjà actif, ne pas
         # envoyer une consigne 100 % avant d'avoir reconstruit une minute
         # de mesures cohérentes.
@@ -77,6 +92,8 @@ class SurplusController:
             # En revanche, une confirmation encore en cours ne traverse pas
             # un trou de mesures.
             self.full_since = self.last_sample = self.discharge_since = None
+            self._charging_export_since = None
+            self._high_export_since = None
             self._battery_probe = None
             self._battery_probe_since = None
             self._battery_probe_after = now + 300
@@ -98,6 +115,8 @@ class SurplusController:
             # acquise reste valable si le nouvel échantillon indique au moins
             # 99 %. Les mesures invalides bloquent toujours les commandes.
             self.full_since = None
+            self._charging_export_since = None
+            self._high_export_since = None
             if b['soc_pct'] < 99:
                 self.full = False
             self.discharge_since = None
@@ -148,20 +167,70 @@ class SurplusController:
                 # de la batterie. On bloque toute écriture tant que le DTU
                 # est douteux, mais la confirmation batterie continue pour
                 # reprendre la régulation dès que le DTU répond à nouveau.
+                self._charging_export_since = None
+                self._high_export_since = None
                 result.update(hms1000_limit_pct=None, dtu_limit_pct=None,
                               write_hold=True,
                               reason='Mesures DTU absentes ou incohérentes : consignes précédentes conservées, aucune commande envoyée.')
                 return result
+        if not self.full and self.enabled and self.dtu:
+            # Ne brider pendant la charge qu'après un surplus continu : la
+            # batterie a d'abord le temps de s'adapter à la production.
+            if s['grid_w'] <= CHARGING_EXPORT_THRESHOLD_W and b['ac_discharge_w'] <= 20:
+                if self._charging_export_since is None:
+                    self._charging_export_since = s['timestamp']
+                elif s['timestamp'] - self._charging_export_since >= CHARGING_EXPORT_CONFIRM_S:
+                    self._charging_control = True
+            else:
+                self._charging_export_since = None
+            if self._charging_control:
+                last_ack = getattr(self.dtu, 'last_command', None)
+                if last_ack is not None and last_ack != d['limit_pct']:
+                    result.update(hms1000_limit_pct=None, dtu_limit_pct=None,
+                                  write_hold=True, awaiting_dtu_confirmation=True,
+                                  reason='Attente de confirmation des limites DTU avant nouvelle correction.')
+                    return result
+                if self._charging_last_step is not None and now - self._charging_last_step < CHARGING_CONTROL_STEP_INTERVAL_S:
+                    result.update(hms1000_limit_pct=None, dtu_limit_pct=None,
+                                  write_hold=True, awaiting_dtu_confirmation=True,
+                                  reason='Observation de la batterie après correction du surplus.')
+                    return result
+                if b['ac_discharge_w'] > 20:
+                    step = MAX_LIMIT_STEP_PCT
+                elif s['grid_w'] <= CHARGING_EXPORT_THRESHOLD_W:
+                    step = -MAX_LIMIT_STEP_PCT
+                elif s['grid_w'] >= CHARGING_IMPORT_RELEASE_W:
+                    step = MAX_LIMIT_STEP_PCT
+                else:
+                    step = 0
+                if step:
+                    self._charging_last_step = now
+                    a = max(1, min(100, round(p['limit_pct'] + step)))
+                    z = max(2, min(100, round(d['limit_pct'] + step)))
+                    result.update(hms1000_limit_pct=a, dtu_limit_pct=z,
+                                  reason='Charge batterie : correction progressive du surplus persistant.')
+                    if step > 0 and a == 100 and z == 100:
+                        self._charging_control = False
+                        self._charging_export_since = None
+                    return result
+                result.update(hms1000_limit_pct=None, dtu_limit_pct=None,
+                              reason='Charge batterie : limites conservées, échange réseau stabilisé.')
+                return result
+        if self.full:
+            self._charging_control = False
+            self._charging_export_since = None
+            self._charging_last_step = None
         if not self.full:
+            self._high_export_since = None
             result.update(hms1000_limit_pct=100, reason='Priorité à la maison et à la charge batterie.')
-        elif abs(s['grid_w']-30) <= 15:
+        elif abs(s['grid_w']-GRID_IMPORT_TARGET_W) <= 15:
             result.update(hms1000_limit_pct=round(p['limit_pct']), reason='Batterie pleine : équilibre réseau atteint.')
         else:
-            if s['grid_w'] < 15:
-                desired = max(0, p['power_w']+s['grid_w']-30)
+            if s['grid_w'] < GRID_IMPORT_TARGET_W - 15:
+                desired = max(0, p['power_w']+s['grid_w']-GRID_IMPORT_TARGET_W)
                 target = min(p['limit_pct'], desired/self.rated_w*100)
             else:
-                target = p['limit_pct']+(s['grid_w']-30)/self.rated_w*100
+                target = p['limit_pct']+(s['grid_w']-GRID_IMPORT_TARGET_W)/self.rated_w*100
             result.update(hms1000_limit_pct=max(1, min(100, round(target))),
                           reason='Batterie pleine ou en finition : régulation des deux panneaux du HMS.')
         if self.dtu and self.enabled and self.full:
@@ -174,8 +243,16 @@ class SurplusController:
                               write_hold=True, awaiting_dtu_confirmation=True,
                               reason='Attente de confirmation des limites DTU avant nouvelle correction.')
                 return result
-            error = s['grid_w'] - 30 + b['ac_discharge_w']
-            step = 0 if abs(error) <= 15 else max(-MAX_LIMIT_STEP_PCT, min(MAX_LIMIT_STEP_PCT, error / (self.rated_w+self.dtu.rated_w)*100))
+            error = s['grid_w'] - GRID_IMPORT_TARGET_W + b['ac_discharge_w']
+            if s['grid_w'] <= HIGH_EXPORT_THRESHOLD_W and b['ac_discharge_w'] <= 20:
+                if self._high_export_since is None:
+                    self._high_export_since = s['timestamp']
+            else:
+                self._high_export_since = None
+            confirmed_high_export = (self._high_export_since is not None and
+                                     s['timestamp'] - self._high_export_since >= HIGH_EXPORT_CONFIRM_S)
+            reduction_cap = HIGH_EXPORT_MAX_STEP_PCT if confirmed_high_export else MAX_LIMIT_STEP_PCT
+            step = 0 if abs(error) <= 15 else max(-reduction_cap, min(MAX_LIMIT_STEP_PCT, error / (self.rated_w+self.dtu.rated_w)*100))
             # Une décharge persistante peut être masquée par la bande morte.
             # Essai unique de +1 % par groupe après 60 s de données continues,
             # puis observation et retour arrière si la batterie ne réagit pas.
@@ -215,6 +292,28 @@ class SurplusController:
                 self._battery_probe_since = None
             a = max(1, min(100, round(p['limit_pct'] + step)))
             z = max(2, min(100, round(d['limit_pct'] + step)))
+            # Après midi, rééquilibrer lentement des plafonds qui se sont
+            # écartés. Le cabanon doit déjà produire près de sa limite : ne
+            # pas réduire l'autre groupe pour un cabanon à l'ombre. Les
+            # contrôles de fraîcheur et de confirmation précèdent ce bloc.
+            if (time.localtime(now).tm_hour >= CABANON_PRIORITY_START_HOUR
+                    and now >= self._cabanon_priority_after
+                    and abs(s['grid_w']) <= 15 and b['ac_discharge_w'] <= 20
+                    and abs(error) <= 15 and self._battery_probe is None
+                    and now - d['timestamp'] <= 90
+                    and 1 <= p['limit_pct'] <= 96
+                    and d['limit_pct'] - p['limit_pct'] >= 8
+                    and p['power_w'] >= max(10, p['limit_pct'] * self.rated_w / 200)
+                    and self.dtu.rated_w > 0):
+                increment = min(4, 100 - round(p['limit_pct']))
+                decrement = max(1, round(increment * self.rated_w / self.dtu.rated_w))
+                if increment > 0 and round(d['limit_pct']) - decrement >= 2:
+                    a = round(p['limit_pct']) + increment
+                    z = round(d['limit_pct']) - decrement
+                    self._cabanon_priority_after = now + CABANON_PRIORITY_INTERVAL_S
+                    result.update(hms1000_limit_pct=a, dtu_limit_pct=z,
+                                  reason='Après-midi : priorité progressive aux panneaux du cabanon.')
+                    return result
             result.update(hms1000_limit_pct=a, dtu_limit_pct=z,
                           reason='Batterie pleine : correction progressive des six panneaux.')
         dtu_power = d['power_w'] if self.dtu and self.enabled else 0
@@ -229,6 +328,10 @@ class SurplusController:
         with self._lock:
             self.enabled = enabled
             self.full_since = self.last_sample = self.discharge_since = None
+            self._charging_export_since = None
+            self._charging_control = False
+            self._charging_last_step = None
+            self._high_export_since = None
             self._battery_probe = self._battery_probe_since = None
             self._battery_probe_after = 0.0
             self.full = False

@@ -10,7 +10,7 @@ class ControllerTests(unittest.TestCase):
   return r
  def test_confirm_full_and_cut_below_fifty_in_low_sun(self):
   c=self.controller();self.assertEqual(c.evaluate(self.sample(),1000)['hms1000_limit_pct'],100)
-  r=self.full(c);self.assertTrue(r['battery_full_confirmed']);self.assertEqual(r['hms1000_limit_pct'],2)
+  r=self.full(c);self.assertTrue(r['battery_full_confirmed']);self.assertEqual(r['hms1000_limit_pct'],5)
  def test_duplicate_samples_do_not_confirm_full(self):
   c=self.controller()
   for _ in range(20):r=c.evaluate(self.sample(),1000)
@@ -51,7 +51,7 @@ class ControllerTests(unittest.TestCase):
   self.assertTrue(c.evaluate(s,1135)['battery_full_confirmed'])
  def test_recovery_increases_current_ceiling(self):
   c=self.controller();self.full(c);s=self.sample(1135,grid_w=230);s['proxy']['limit_pct']=2
-  self.assertEqual(c.evaluate(s,1135)['hms1000_limit_pct'],22)
+  self.assertEqual(c.evaluate(s,1135)['hms1000_limit_pct'],25)
  def test_other_array_surplus_is_reported(self):
   c=self.controller();self.full(c)
   self.assertGreater(c.evaluate(self.sample(1135,grid_w=-300),1135)['uncontrolled_surplus_w'],30)
@@ -102,7 +102,7 @@ class ControllerTests(unittest.TestCase):
   c=self.combined()
   for t in range(1000,1121,15):r=c.evaluate(self.combined_sample(t),t)
   self.assertEqual(r['controlled_panels'],6)
-  self.assertEqual(r['hms1000_limit_pct'],95);self.assertEqual(r['dtu_limit_pct'],95)
+  self.assertEqual(r['hms1000_limit_pct'],90);self.assertEqual(r['dtu_limit_pct'],90)
  def test_dtu_missing_or_mixed_limits_hold_previous_commands(self):
   c=self.combined();s=self.combined_sample();s['dtu']['port_limits_pct']=[90,100,100,100]
   r=c.evaluate(s,1000)

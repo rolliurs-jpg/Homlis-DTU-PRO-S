@@ -46,7 +46,10 @@ class CandidateTests(unittest.TestCase):
         for t in (1045,1075,1105,1135,1165):
             r=self.control.evaluate(self.sample(t,grid=-100,soc=99,discharge=100,limit=35),t)
             self.assertTrue(r['battery_full_confirmed'])
-            self.assertLess(r['dtu_limit_pct'],100)
+            if r.get('write_hold'):
+                self.assertIsNone(r['dtu_limit_pct'])
+            else:
+                self.assertLess(r['dtu_limit_pct'],100)
     def test_sustained_discharge_at_99_releases_when_level_drops(self):
         self.full()
         for t in (1045,1075,1105,1135):
@@ -105,34 +108,34 @@ class CandidateTests(unittest.TestCase):
     def probe_start(self):
         self.full()
         for t in (1045,1075,1105):
-            r=self.control.evaluate(self.sample(t,grid=-25,soc=99,discharge=65,limit=35),t)
+            r=self.control.evaluate(self.sample(t,grid=-55,soc=99,discharge=65,limit=35),t)
         self.assertEqual((r['dtu_limit_pct'],r['hms1000_limit_pct']),(36,36))
     def test_one_probe_then_revert_when_battery_does_not_react(self):
         self.probe_start()
-        r=self.control.evaluate(self.sample(1135,grid=-45,soc=99,discharge=65,limit=36),1135)
+        r=self.control.evaluate(self.sample(1135,grid=-75,soc=99,discharge=65,limit=36),1135)
         self.assertTrue(r['write_hold'])
-        r=self.control.evaluate(self.sample(1165,grid=-55,soc=99,discharge=65,limit=36),1165)
+        r=self.control.evaluate(self.sample(1165,grid=-85,soc=99,discharge=65,limit=36),1165)
         self.assertEqual((r['dtu_limit_pct'],r['hms1000_limit_pct']),(35,35))
         self.assertIn('retour aux limites',r['reason'])
     def test_probe_kept_when_battery_discharge_falls(self):
         self.probe_start()
-        self.control.evaluate(self.sample(1135,grid=-25,soc=99,discharge=45,limit=36),1135)
-        r=self.control.evaluate(self.sample(1165,grid=-25,soc=99,discharge=35,limit=36),1165)
+        self.control.evaluate(self.sample(1135,grid=-55,soc=99,discharge=45,limit=36),1135)
+        r=self.control.evaluate(self.sample(1165,grid=-55,soc=99,discharge=35,limit=36),1165)
         self.assertNotEqual(r.get('reason'),'Décharge inchangée : retour aux limites avant essai.')
         self.assertGreaterEqual(r['dtu_limit_pct'],35)
     def test_probe_is_reverted_if_export_rises_despite_discharge_drop(self):
         self.probe_start()
-        self.control.evaluate(self.sample(1135,grid=-55,soc=99,discharge=40,limit=36),1135)
-        r=self.control.evaluate(self.sample(1165,grid=-55,soc=99,discharge=35,limit=36),1165)
+        self.control.evaluate(self.sample(1135,grid=-85,soc=99,discharge=40,limit=36),1135)
+        r=self.control.evaluate(self.sample(1165,grid=-85,soc=99,discharge=35,limit=36),1165)
         self.assertEqual((r['dtu_limit_pct'],r['hms1000_limit_pct']),(35,35))
     def test_probe_waits_for_proxy_confirmation_and_times_out_safely(self):
         self.probe_start()
         for t in (1135,1165,1195,1225,1255):
-            s=self.sample(t,grid=-25,soc=99,discharge=65,limit=35)
+            s=self.sample(t,grid=-55,soc=99,discharge=65,limit=35)
             s['dtu']['limit_pct']=36;s['dtu']['port_limits_pct']=[36]*4
             r=self.control.evaluate(s,t)
             self.assertTrue(r['write_hold'])
-        s=self.sample(1285,grid=-25,soc=99,discharge=65,limit=35)
+        s=self.sample(1285,grid=-55,soc=99,discharge=65,limit=35)
         s['dtu']['limit_pct']=36;s['dtu']['port_limits_pct']=[36]*4
         r=self.control.evaluate(s,1285)
         self.assertEqual((r['dtu_limit_pct'],r['hms1000_limit_pct']),(35,35))
