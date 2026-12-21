@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - '.github/workflows/build-windows.yml'
+      - 'flutter_app/**'
 permissions:
   contents: read
 jobs:
