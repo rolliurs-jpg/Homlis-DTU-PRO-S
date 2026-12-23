@@ -372,7 +372,11 @@ function loadSettings(){return (async()=>{try{
 
  rows.push(groupEnd());
  rows.push(groupStart('Equipement commun'));
- addConfigured('battery','\u25b0','Batterie Zendure 2400 AC + Smart Meter',Number.isFinite(live.battery_soc_pct)?'Mesure recue':null);
+ addConfigured('battery','\u25b0','Batterie Zendure',Number.isFinite(live.battery_soc_pct)?'Mesure recue':null);
+ const gridFresh=Number.isFinite(live.grid_timestamp)&&Math.abs(Date.now()/1000-live.grid_timestamp)<=45;
+ const meterOK=live.grid_source==='Smart Meter Zendure'&&gridFresh&&Number.isFinite(live.import_w)&&Number.isFinite(live.export_w);
+ const meterDown=live.grid_source==='Smart Meter Zendure indisponible';
+ rows.push(deviceRow('\u25c9','Smart Meter Zendure','Mesure du réseau',meterOK?'Connecté · mesure reçue':meterDown?'Mesure indisponible':'État non disponible',meterOK?true:meterDown?false:'warn'));
  rows.push(groupEnd());
  $('device-list').innerHTML=rows.join('');renderEquipmentForm(s);renderAutostart(s);
 }catch(e){$('device-list').textContent='Etat des equipements indisponible.'}})()}

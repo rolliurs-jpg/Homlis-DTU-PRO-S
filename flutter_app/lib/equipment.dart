@@ -62,6 +62,14 @@ List<EquipmentInfo> equipmentList(EquipmentJson settings, EquipmentJson live, {r
   }
   final batteryTime = live['battery_timestamp'] is num ? (live['battery_timestamp'] as num).toDouble() : null;
   final batteryFresh = batteryTime != null && (now.millisecondsSinceEpoch / 1000 - batteryTime).abs() <= 90;
-  configured('battery', common, 'Batterie Zendure · Smart Meter', batteryFresh && live['battery_soc_pct'] is num ? 'online' : null);
+  configured('battery', common, 'Batterie Zendure', batteryFresh && live['battery_soc_pct'] is num ? 'online' : null);
+  final gridSource = '${live['grid_source'] ?? ''}';
+  final gridTime = live['grid_timestamp'] is num ? (live['grid_timestamp'] as num).toDouble() : null;
+  final gridFresh = gridTime != null && (now.millisecondsSinceEpoch / 1000 - gridTime).abs() <= 45;
+  final meterOnline = gridSource == 'Smart Meter Zendure' && gridFresh && live['import_w'] is num && live['export_w'] is num;
+  final meterUnavailable = gridSource == 'Smart Meter Zendure indisponible';
+  final meterHealth = !fresh ? EquipmentHealth.waiting : meterOnline ? EquipmentHealth.online : meterUnavailable ? EquipmentHealth.offline : EquipmentHealth.waiting;
+  final meterStatus = !fresh ? 'État non actualisé' : meterOnline ? 'Connecté · mesure reçue' : meterUnavailable ? 'Mesure indisponible' : 'État non disponible';
+  result.add(EquipmentInfo(common, 'Smart Meter Zendure', meterStatus, meterHealth));
   return result;
 }

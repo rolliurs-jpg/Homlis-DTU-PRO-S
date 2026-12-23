@@ -30,4 +30,21 @@ void main() {
     expect(dtu.health,EquipmentHealth.warning);
     expect(dtu.status,contains('pilotage Modbus indisponible'));
   });
+  test('batterie et Smart Meter ont des états indépendants', () {
+    final now = DateTime.now();
+    final seconds = now.millisecondsSinceEpoch / 1000;
+    final settings = <String,dynamic>{'battery':{'enabled':true}};
+    final live = <String,dynamic>{'battery_soc_pct':20, 'battery_timestamp':seconds,
+      'grid_source':'Smart Meter Zendure indisponible', 'grid_timestamp':null};
+    EquipmentInfo meter(Map<String,dynamic> value) => equipmentList(settings,value,fresh:true,now:now).firstWhere((item)=>item.name=='Smart Meter Zendure');
+    final items = equipmentList(settings,live,fresh:true,now:now);
+    expect(items.firstWhere((item)=>item.name=='Batterie Zendure').health,EquipmentHealth.online);
+    expect(meter(live).health,EquipmentHealth.offline);
+    expect(meter(live).status,'Mesure indisponible');
+    live.addAll({'grid_source':'Smart Meter Zendure','grid_timestamp':seconds,'import_w':0,'export_w':0});
+    expect(meter(live).health,EquipmentHealth.online);
+    live['grid_timestamp']=seconds-60;
+    expect(meter(live).health,EquipmentHealth.waiting);
+    expect(equipmentList(settings,live,fresh:false,now:now).firstWhere((item)=>item.name=='Smart Meter Zendure').health,EquipmentHealth.waiting);
+  });
 }
