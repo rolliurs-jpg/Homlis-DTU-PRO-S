@@ -122,12 +122,12 @@
     </section>
 
     <section class="section split-section" id="gestion">
-      <div><p class="eyebrow blue">GESTION DU SURPLUS : LOCALE, OPTIONNELLE ET PROTÉGÉE</p><h2>Mesurer d’abord, réguler seulement lorsque les mesures sont fiables.</h2><p>Le tableau mesure indépendamment la production, l’achat et l’injection. La régulation locale est facultative : dès qu’une mesure devient absente, ancienne ou incohérente, le logiciel suspend les commandes.</p><p>Le Tongou peut relancer l’alimentation du DTU après une coupure prolongée, uniquement lorsqu’il a été configuré explicitement. Chaque coupure et remise sous tension est inscrite dans un journal local.</p><p>Une limite Hoymiles/DDSU active est une commande réelle, même réglée à <strong>0,10 kW</strong> ou <strong>1 kW</strong>. Ne la combinez jamais avec un contrôleur externe.</p></div>
+      <div><p class="eyebrow blue">GESTION DU SURPLUS : LOCALE, OPTIONNELLE ET PROTÉGÉE</p><h2>Mesurer d’abord, réguler seulement lorsque les mesures sont fiables.</h2><p>Le tableau mesure indépendamment la production, l’achat et l’injection. La régulation locale est facultative : dès qu’une mesure devient absente, ancienne ou incohérente, le logiciel suspend les commandes.</p><p>Une automatisation Home Assistant facultative peut commander un relais dédié à l’alimentation du DTU après une déconnexion prolongée. Elle doit être configurée séparément et dépend de la disponibilité de Home Assistant et du relais. La séquence de coupure et de remise sous tension a été testée manuellement ; son déclenchement automatique reste à valider.</p><p>Une limite Hoymiles/DDSU active est une commande réelle, même réglée à <strong>0,10 kW</strong> ou <strong>1 kW</strong>. Ne la combinez jamais avec un contrôleur externe.</p></div>
       <ol class="steps">
         <li><strong>Suivi indépendant</strong><span>Le Shelly et le Linky mesurent l’achat et l’injection sans envoyer de consigne aux panneaux.</span></li>
         <li><strong>Hoymiles/DDSU</strong><span>Si « Gestion des exportations » est active dans Hoymiles, elle est le seul contrôle autorisé.</span></li>
         <li><strong>Contrôle externe</strong><span>Il est optionnel et doit être validé sur matériel réel, avec lecture de la limite et flux réseau cohérents.</span></li>
-        <li><strong>Protection</strong><span>La batterie Zendure et les relais Shelly ne sont jamais pilotés. Le Tongou ne coupe que l’alimentation du DTU après le délai configuré.</span></li>
+        <li><strong>Relais dédié</strong><span>La relance facultative exige un relais qui alimente uniquement le DTU et une configuration adaptée à l’installation.</span></li>
       </ol>
     </section>
 
@@ -199,7 +199,7 @@
     </section>
 
     <section class="section split-section" id="home-assistant">
-      <div><p class="eyebrow blue">HOME ASSISTANT — DISPONIBLE</p><h2>Vos mesures solaires dans Home Assistant, sans lui donner les commandes.</h2><p>L’intégration locale transmet la production, la consommation de la maison, l’achat et l’injection EDF, ainsi que l’état de la batterie et du DTU. Elle consulte le tableau Raspberry toutes les 30 secondes.</p><p>Elle est volontairement <strong>en lecture seule</strong> : aucun bouton Home Assistant ne peut limiter les panneaux, modifier la batterie Zendure ou changer un réglage Hoymiles.</p></div>
+      <div><p class="eyebrow blue">HOME ASSISTANT — DISPONIBLE</p><h2>Vos mesures solaires dans Home Assistant, sans lui donner les commandes.</h2><p>L’intégration locale transmet la production, la consommation de la maison, l’achat et l’injection EDF, ainsi que l’état de la batterie et du DTU. Elle consulte le tableau Raspberry toutes les 30 secondes.</p><p>Le fichier de capteurs fourni est <strong>en lecture seule</strong> : il ne limite pas les panneaux, ne modifie pas la batterie et ne change pas les réglages Hoymiles.</p><p>Une automatisation facultative distincte peut relancer le DTU avec un relais dédié. <a href="https://github.com/rolliurs-jpg/Homlis-DTU-PRO-S/blob/main/home_assistant/RELANCE_DTU.md">Lire le guide et les limites de l’essai</a>.</p></div>
       <ol class="steps">
         <li><strong>1. Conserver le Raspberry</strong><span>Le collecteur solaire continue à tourner sur le réseau local.</span></li>
         <li><strong>2. Ajouter le fichier YAML</strong><span>Copiez le modèle Home Assistant fourni dans le dépôt.</span></li>
@@ -247,7 +247,7 @@
         <article class="card"><span>MESURE</span><h3>Shelly Pro EM</h3><p>Mesure locale indépendante de la production et du flux réseau, même sans Linky.</p></article>
         <article class="card"><span>BAT</span><h3>Zendure SolarFlow</h3><p>Niveau, charge, décharge et historique de cycle lorsque la batterie est connectée.</p></article>
         <article class="card"><span>OPTION</span><h3>ESP32 / panneaux éloignés</h3><p>Extension possible pour une seconde installation, sans imposer ce matériel aux autres utilisateurs.</p></article>
-        <article class="card"><span>OPTION</span><h3>Home Assistant</h3><p>Intégration disponible en lecture seule : les mesures solaires rejoignent votre maison connectée, sans commande des équipements.</p></article>
+        <article class="card"><span>OPTION</span><h3>Home Assistant</h3><p>Capteurs en lecture seule et, séparément, relance facultative du DTU par relais dédié.</p></article>
       </div>
       <p class="small muted">Les notes de version et le détail des évolutions sont consultables dans le dépôt GitHub.</p>
     </section>

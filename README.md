@@ -24,10 +24,10 @@ est fourni dans [raspberry-pi/VENTILATION.md](raspberry-pi/VENTILATION.md).
 
 | Client Flutter | Téléchargement |
 |---|---|
-| Windows x64 0.1.20 | [Installateur EXE non signé](https://rolliurs-jpg.github.io/Homlis-DTU-PRO-S/Mon-solaire-0.1.20-Windows-x64-Setup.exe) |
-| macOS | [PKG de test non signé](https://rolliurs-jpg.github.io/Homlis-DTU-PRO-S/mon-solaire-flutter-mac-test.pkg) |
-| Android | [APK de test](https://rolliurs-jpg.github.io/Homlis-DTU-PRO-S/mon-solaire-flutter-android-test.apk) |
-| iPhone et iPad | [Projet Xcode à compiler et signer](https://rolliurs-jpg.github.io/Homlis-DTU-PRO-S/mon-solaire-flutter-ios-xcode.zip) |
+| Windows x64 0.1.20 | [Installateur EXE non signé](https://github.com/rolliurs-jpg/Homlis-DTU-PRO-S/releases/download/v0.1.20-unifie/Mon-solaire-Windows-0.1.20.exe) |
+| macOS | [PKG de test non signé](https://github.com/rolliurs-jpg/Homlis-DTU-PRO-S/releases/download/v0.1.20-unifie/Mon-solaire-Mac-0.1.20.pkg) |
+| Android | [APK de test](https://github.com/rolliurs-jpg/Homlis-DTU-PRO-S/releases/download/v0.1.20-unifie/Mon-solaire-Android-0.1.20.apk) |
+| iPhone et iPad | [Projet Xcode à compiler et signer](https://github.com/rolliurs-jpg/Homlis-DTU-PRO-S/releases/download/v0.1.20-unifie/Mon-solaire-iOS-0.1.20.zip) |
 
 Le Raspberry Pi conserve les données. Installez le client puis saisissez son adresse locale ou Tailscale avec le port 8765. [Sources et compilation](flutter_app/README.md).
 
@@ -46,6 +46,20 @@ définissez l’URL locale du Raspberry dans `secrets.yaml`, puis incluez-le dan
 `configuration.yaml` comme indiqué en tête du fichier. Gardez cette URL sur le
 réseau local ou Tailscale ; ne publiez ni adresse privée, ni mot de passe, ni
 jeton dans GitHub.
+
+
+### Relance facultative du DTU avec Home Assistant
+
+Une automatisation séparée peut surveiller le capteur d’état du DTU et piloter
+un relais dédié à son alimentation. L’exemple décrit une coupure de 30 secondes
+après dix minutes hors ligne et une tentative de remise sous tension si la
+séquence est interrompue. La séquence électrique a été testée manuellement sur
+une installation ; son déclenchement automatique reste à valider en situation
+réelle. Elle dépend de Home Assistant et de la disponibilité de l’intégration
+du relais, parfois liée à Internet.
+
+Consultez les prérequis et les limites dans le [guide de relance DTU](home_assistant/RELANCE_DTU.md).
+Le fichier de capteurs présenté plus haut reste en lecture seule.
 
 
 ## Réseau unique recommandé

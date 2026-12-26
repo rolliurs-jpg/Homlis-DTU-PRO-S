@@ -1,0 +1,61 @@
+# EXEMPLE FACULTATIF : à adapter dans Home Assistant avant utilisation.
+# Créer une entrée logique persistante input_boolean.dtu_relance_en_cours.
+# Remplacer switch.REMPLACER_PAR_LE_RELAIS_DTU par l'entité du relais.
+# Vérifier le nom du capteur et de l'automatisation dans la limite horaire.
+# Le relais doit alimenter uniquement le DTU et rester commandable lors de la coupure.
+- alias: DTU - relance après déconnexion
+  description: Une relance par heure au plus après 10 minutes hors ligne.
+  triggers:
+    - trigger: state
+      entity_id: sensor.solaire_etat_dtu
+      to: 'offline'
+      for: '00:10:00'
+  conditions:
+    - condition: state
+      entity_id: switch.REMPLACER_PAR_LE_RELAIS_DTU
+      state: 'on'
+    - condition: state
+      entity_id: input_boolean.dtu_relance_en_cours
+      state: 'off'
+    - condition: template
+      value_template: "{{ (as_timestamp(now()) - as_timestamp(state_attr('automation.dtu_relance_apres_deconnexion', 'last_triggered'), 0)) >= 3600 }}"
+  actions:
+    - action: input_boolean.turn_on
+      target:
+        entity_id: input_boolean.dtu_relance_en_cours
+    - action: switch.turn_off
+      target:
+        entity_id: switch.REMPLACER_PAR_LE_RELAIS_DTU
+    - delay: '00:00:30'
+    - action: switch.turn_on
+      target:
+        entity_id: switch.REMPLACER_PAR_LE_RELAIS_DTU
+    - wait_template: "{{ is_state('switch.REMPLACER_PAR_LE_RELAIS_DTU', 'on') }}"
+      timeout: '00:01:00'
+      continue_on_timeout: false
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.dtu_relance_en_cours
+  mode: single
+
+- alias: DTU - sécurité remise sous tension
+  description: Rétablit le relais après une relance interrompue.
+  triggers:
+    - trigger: time_pattern
+      minutes: '/2'
+  conditions:
+    - condition: state
+      entity_id: input_boolean.dtu_relance_en_cours
+      state: 'on'
+      for: '00:02:00'
+  actions:
+    - action: switch.turn_on
+      target:
+        entity_id: switch.REMPLACER_PAR_LE_RELAIS_DTU
+    - wait_template: "{{ is_state('switch.REMPLACER_PAR_LE_RELAIS_DTU', 'on') }}"
+      timeout: '00:00:30'
+      continue_on_timeout: false
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.dtu_relance_en_cours
+  mode: single
