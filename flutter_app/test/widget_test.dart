@@ -152,16 +152,15 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     temperature.dispose();
   });
-  testWidgets('les interfaces Alfa figurent dans les réglages sans case de configuration', (tester) async {
+  testWidgets('seule l’interface Alfa du cabanon figure dans les réglages', (tester) async {
     final temperature = ValueNotifier<double?>(38);
     const settings = <String,dynamic>{'wireless_interfaces':[
       {'interface':'wlan1','name':'Alfa · DTU','connected':true},
       {'interface':'wlan2','name':'Alfa · cabanon','connected':false},
     ]};
     await tester.pumpWidget(MaterialApp(home: EquipmentSettingsPage(base: Uri.parse('http://127.0.0.1:8765'), initial: settings, temperature: temperature)));
-    expect(find.text('Alfa · DTU'), findsOneWidget);
+    expect(find.text('Alfa · DTU'), findsNothing);
     expect(find.text('Alfa · cabanon'), findsOneWidget);
-    expect(find.text('Wi-Fi associé lors de l’ouverture'), findsOneWidget);
     expect(find.text('Association Wi-Fi non confirmée'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     temperature.dispose();
@@ -198,7 +197,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Économie solaire + batterie'), findsNothing);
     expect(find.text('Comparaison EDF'), findsOneWidget);
-    expect(find.text('Économie EDF estimée par rapport à 2025'), findsOneWidget);
+    expect(find.text('Économie EDF estimée'), findsOneWidget);
     expect(find.text('25,00 €'), findsOneWidget);
     expect(find.text('Certains relevés EDF ne proviennent pas de mesures directes.'), findsOneWidget);
     await tester.tap(find.text('Batterie'));

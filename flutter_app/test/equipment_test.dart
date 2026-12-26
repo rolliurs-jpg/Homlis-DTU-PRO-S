@@ -6,12 +6,14 @@ void main() {
     final now = DateTime.now();
     final settings = <String,dynamic>{
       for (final key in ['tp_link','tongou_relay','linky','shelly','shelly2','battery']) key:{'enabled':true},
-      'wireless_interfaces':[{'interface':'wlan2','name':'Alfa cabanon','connected':true}],
+      'wireless_interfaces':[{'interface':'wlan1','name':'Alfa DTU','connected':false},{'interface':'wlan2','name':'Alfa cabanon','connected':true}],
       'esp_devices':[{'id':'proxy','name':'ESP32 proxy','enabled':true,'connected':true,'checked_at':now.millisecondsSinceEpoch/1000}, {'id':'router','name':'ESP32 routeur','enabled':false,'connected':false}],
     };
     final live = <String,dynamic>{'dtu_state':'online','tp_link_state':'offline','tongou_state':'online','linky_state':'online','shelly_state':'online','pv2_w':0,'battery_soc_pct':30,'battery_timestamp':now.millisecondsSinceEpoch/1000};
     final result = equipmentList(settings, live, fresh:true, now:now);
     EquipmentInfo find(String title) => result.firstWhere((d)=>d.name.contains(title));
+    expect(result.where((d) => d.name == 'Alfa DTU'), isEmpty);
+    expect(find('Alfa cabanon').health, EquipmentHealth.online);
     expect(find('DTU-Pro-S').health, EquipmentHealth.online);
     expect(find('TP-Link').health, EquipmentHealth.offline);
     expect(find('ESP32 proxy').status, 'Connecté · joignable');

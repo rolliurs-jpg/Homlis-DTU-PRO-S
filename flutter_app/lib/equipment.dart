@@ -32,11 +32,9 @@ List<EquipmentInfo> equipmentList(EquipmentJson settings, EquipmentJson live, {r
   void addLink(dynamic value) {
     if (value is! Map) return;
     final iface = '${value['interface'] ?? ''}'.toLowerCase(), connected = value['connected'] == true;
-    final optional = iface == 'wlan1' && !connected && dtu['state'] == 'online';
-    final health = !fresh ? EquipmentHealth.waiting : connected ? EquipmentHealth.online : optional ? EquipmentHealth.warning : EquipmentHealth.offline;
-    result.add(EquipmentInfo(iface == 'wlan2' ? shed : house, '${value['name'] ?? 'Liaison Wi-Fi'}', !fresh ? 'État non actualisé' : connected ? 'Connectée' : optional ? 'Wi-Fi direct non requis · Modbus actif' : 'Non connectée', health, detail: '${value['role'] ?? ''}'));
+    final health = !fresh ? EquipmentHealth.waiting : connected ? EquipmentHealth.online : EquipmentHealth.offline;
+    result.add(EquipmentInfo(iface == 'wlan2' ? shed : house, '${value['name'] ?? 'Liaison Wi-Fi'}', !fresh ? 'État non actualisé' : connected ? 'Connectée' : 'Non connectée', health, detail: '${value['role'] ?? ''}'));
   }
-  for (final link in links.where((v) => v is Map && '${v['interface']}'.toLowerCase() == 'wlan1')) { addLink(link); }
   configured('tp_link', house, 'Nano-routeur TP-Link', live['tp_link_state']);
   configured('tongou_relay', house, 'Tongou · relais de relance DTU', live['tongou_state']);
   configured('linky', house, 'Linky & Denky D4', live['linky_state']);
