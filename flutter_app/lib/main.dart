@@ -498,7 +498,7 @@ class _DashboardState extends State<Dashboard> {
   List<Widget> panelsView() {
     final readings = solarPanelReadings(current,DateTime.now(),connectionOk:error == null);
     Widget grid(Iterable<SolarPanelReading> panels) => GridView.count(crossAxisCount:2, mainAxisSpacing:10, crossAxisSpacing:10, mainAxisExtent:180, shrinkWrap:true, physics:const NeverScrollableScrollPhysics(), children:[for(final panel in panels) SolarPanelTile(reading:panel)]);
-    return [box('Panneaux solaires', [info('Maison · 4 panneaux'),grid(readings.where((p)=>p.group=='Maison')),info('Cabanon · 2 panneaux'),grid(readings.where((p)=>p.group=='Cabanon')),if(readings.any((p)=>p.power == null)) info('Un tiret indique une mesure indisponible.')])];
+    return [box('Panneaux solaires', [info('Maison · 4 panneaux'),grid(readings.where((p)=>p.group=='Maison')),info('Cabanon · 2 panneaux'),grid(readings.where((p)=>p.group=='Cabanon')),details('Un tiret signifie que la mesure du panneau est indisponible : il ne permet pas de confirmer si le panneau produit.\n\nSans soleil, les panneaux du cabanon ne produisent plus et leur DTU peut cesser de transmettre : aucune mesure n’est alors reçue.\n\nSi les mesures restent absentes alors que les panneaux sont ensoleillés, une panne ou un problème de communication est possible. Vérifiez le DTU, son alimentation et sa connexion.')])];
   }
   List<Widget> devicesView() {
     if (settings == null) return [TemperatureBar(temperature: liveTemperature), info(loading ? 'Chargement des équipements…' : 'État des équipements indisponible.')];

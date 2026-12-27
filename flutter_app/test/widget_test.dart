@@ -215,6 +215,15 @@ void main() {
     expect(last,findsOneWidget);
     expect(tester.getSize(first),tester.getSize(last));
     expect(find.text('95 W'),findsOneWidget);
+    expect(find.textContaining('Si les mesures restent absentes'), findsNothing);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -600));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Informations'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Sans soleil, les panneaux du cabanon'), findsOneWidget);
+    expect(find.textContaining('une panne ou un problème de communication'), findsOneWidget);
+    await tester.tap(find.text('Fermer'));
+    await tester.pumpAndSettle();
     await tester.tap(find.descendant(of:find.byKey(const ValueKey('navigation-bas')), matching:find.text('Équipements')));
     await tester.pumpAndSettle();
     expect(find.text('Ouvrir le tableau web du Raspberry'),findsNothing);
