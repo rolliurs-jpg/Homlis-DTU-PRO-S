@@ -206,7 +206,7 @@ class _DashboardState extends State<Dashboard> {
       setState(() => address = validateAddress(saved));
       refresh();
     }
-    timer = Timer.periodic(const Duration(seconds: 15), (_) { if (!mounted || (address == null && !demo)) return; if (requesting && selected == 4 && !demo) { refreshLiveDuringBattery(); } else { refresh(silent: true); } });
+    timer = Timer.periodic(const Duration(seconds: 5), (tick) { if (!mounted || (address == null && !demo)) return; if (selected == 0 || tick.tick % 3 == 0) { if (requesting && selected == 4 && !demo) { refreshLiveDuringBattery(); } else { refresh(silent: true); } } });
   }
   @override void dispose() { timer?.cancel(); liveTemperature.dispose(); super.dispose(); }
 
