@@ -9,7 +9,7 @@ Le bouton Alarmes surveille l’absence de mesures sur PC, Mac et dans le tablea
 [![Licence MIT](https://img.shields.io/badge/licence-MIT-16a34a)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab)](https://www.python.org/)
 
-[Site de Mon solaire](https://rolliurs-jpg.github.io/Homlis-DTU-PRO-S/) · [Installer le Raspberry Pi](https://github.com/rolliurs-jpg/Homlis-DTU-PRO-S/releases/download/v0.1.20-unifie/Mon-solaire-Raspberry-0.1.20-complet.tar.gz) · [Guide Raspberry Pi](raspberry-pi/README.md)
+[Site de Mon solaire](https://rolliurs-jpg.github.io/Homlis-DTU-PRO-S/) · [Installer le Raspberry Pi](https://github.com/rolliurs-jpg/Homlis-DTU-PRO-S/releases/download/v0.1.20-unifie/Mon-solaire-Raspberry-correction-batterie-20261228.tar.gz) · [Guide Raspberry Pi](raspberry-pi/README.md)
 
 Le dépôt contient tout ce qui est nécessaire pour reconstruire les
 installateurs publics ; les réglages, historiques et mots de passe de chaque
@@ -24,10 +24,10 @@ est fourni dans [raspberry-pi/VENTILATION.md](raspberry-pi/VENTILATION.md).
 
 | Client Flutter | Téléchargement |
 |---|---|
-| Windows x64 0.1.20 | [Installateur EXE non signé](https://github.com/rolliurs-jpg/Homlis-DTU-PRO-S/releases/download/v0.1.20-unifie/Mon-solaire-Windows-actualisation-5s-20261227.exe) |
-| macOS | [PKG de test non signé](https://github.com/rolliurs-jpg/Homlis-DTU-PRO-S/releases/download/v0.1.20-unifie/Mon-solaire-Mac-actualisation-5s-20261227.pkg) |
-| Android | [APK de test](https://github.com/rolliurs-jpg/Homlis-DTU-PRO-S/releases/download/v0.1.20-unifie/Mon-solaire-Android-actualisation-5s-20261227.apk) |
-| iPhone et iPad | [Projet Xcode à compiler et signer](https://github.com/rolliurs-jpg/Homlis-DTU-PRO-S/releases/download/v0.1.20-unifie/Mon-solaire-iOS-actualisation-5s-20261227.zip) |
+| Windows x64 0.1.22 | [Installateur EXE non signé](https://github.com/rolliurs-jpg/Homlis-DTU-PRO-S/releases/download/v0.1.20-unifie/Mon-solaire-Windows-0.1.22-20261228.exe) |
+| macOS | [PKG de test non signé](https://github.com/rolliurs-jpg/Homlis-DTU-PRO-S/releases/download/v0.1.20-unifie/Mon-solaire-Mac-0.1.22-20261228.pkg) |
+| Android | [APK de test](https://github.com/rolliurs-jpg/Homlis-DTU-PRO-S/releases/download/v0.1.20-unifie/Mon-solaire-Android-0.1.22-20261228.apk) |
+| iPhone et iPad | [Projet Xcode à compiler et signer](https://github.com/rolliurs-jpg/Homlis-DTU-PRO-S/releases/download/v0.1.20-unifie/Mon-solaire-iOS-0.1.22-20261228.zip) |
 
 Le Raspberry Pi conserve les données. Installez le client puis saisissez son adresse locale ou Tailscale avec le port 8765. [Sources et compilation](flutter_app/README.md).
 
