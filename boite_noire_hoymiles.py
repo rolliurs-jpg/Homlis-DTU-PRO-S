@@ -91,8 +91,8 @@ DTU_MODBUS_POLL_INTERVAL_S = 300
 DTU_PANEL_AFTER_MODBUS_DELAY_S = 45
 # La télémétrie détaillée (puissance par panneau) suit la cadence native du
 # DTU. Elle ne doit jamais être demandée à chaque rafraîchissement du site.
-DTU_PANEL_REFRESH_INTERVAL_S = 300
-INTERVAL_MS = 30000
+DTU_PANEL_REFRESH_INTERVAL_S = 120
+INTERVAL_MS = 15000
 MAX_VISIBLE_POINTS = 300
 DIRECT_WINDOW_HOURS = 4
 MAX_DTU_LIMIT_PCT = 120.0

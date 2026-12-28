@@ -145,6 +145,65 @@ class FullChargeTests(unittest.TestCase):
         self.assertIsNone(result['recharge_at'])
         self.assertEqual(result['discharge_seconds'], 900)
 
+    def test_partial_charge_clears_previous_discharge_while_new_one_is_being_confirmed(self):
+        start = datetime(2026, 12, 28, 8).timestamp()
+        rows = []
+        for offset in range(0, 3601, 15):
+            morning = 300 <= offset < 900
+            charge = 1050 <= offset < 2700
+            evening = offset >= 2850
+            rows.append(dict(timestamp=start+offset,
+                             soc_pct=23 if morning else 21 if offset < 1050 else 91,
+                             charge_w=400 if charge else 0,
+                             discharge_w=300 if morning or evening else 0,
+                             ac_discharge_w=300 if morning or evening else 0))
+        samples = [r for r in rows if r['timestamp'] <= start + 3150]
+        result = full_charge_days(samples, [], [dict(timestamp=start, pv_w=100)], samples[-1]['timestamp'])[0]
+        self.assertIsNone(result['discharge_at'])
+        self.assertIsNone(result['discharge_start_soc_pct'])
+        self.assertIsNone(result['discharge_end_at'])
+        self.assertIsNone(result['recharge_at'])
+        self.assertEqual(result['discharge_candidate_at'], start + 2850)
+        result = full_charge_days(rows, [], [dict(timestamp=start, pv_w=100)], rows[-1]['timestamp'])[0]
+        self.assertEqual(result['discharge_at'], start + 2850)
+        self.assertEqual(result['discharge_start_soc_pct'], 91)
+        self.assertIsNone(result['recharge_at'])
+
+    def test_completed_discharge_remains_visible_after_charge_without_new_discharge(self):
+        start = datetime(2026, 12, 28, 15).timestamp()
+        rows = []
+        for offset in range(0, 3601, 15):
+            charge = 300 <= offset < 1200 or 2700 <= offset < 3000
+            discharge = 1500 <= offset < 2550
+            rows.append(dict(timestamp=start+offset, soc_pct=92 if offset < 2200 else 91,
+                             charge_w=200 if charge else 0,
+                             discharge_w=250 if discharge else 0,
+                             ac_discharge_w=250 if discharge else 0))
+        result = full_charge_days(rows, [], [dict(timestamp=start, pv_w=100)], rows[-1]['timestamp'])[0]
+        self.assertEqual(result['discharge_at'], start + 1500)
+        self.assertEqual(result['discharge_start_soc_pct'], 92)
+        self.assertEqual(result['discharge_end_soc_pct'], 91)
+        self.assertEqual(result['recharge_at'], start + 2700)
+        self.assertGreater(result['discharge_seconds'], 0)
+
+    def test_latest_of_two_discharges_survives_short_recharge(self):
+        start = datetime(2026, 12, 28, 8).timestamp()
+        rows = []
+        for offset in range(0, 9001, 15):
+            charge = 1500 <= offset < 5100 or 7500 <= offset < 8100
+            discharge = 300 <= offset < 1200 or 5400 <= offset < 7200
+            soc = 23 if offset < 1500 else 92 if offset < 6900 else 91
+            rows.append(dict(timestamp=start+offset, soc_pct=soc,
+                             charge_w=200 if charge else 0,
+                             discharge_w=250 if discharge else 0,
+                             ac_discharge_w=250 if discharge else 0))
+        result = full_charge_days(rows, [], [dict(timestamp=start, pv_w=100)], rows[-1]['timestamp'])[0]
+        self.assertEqual(result['discharge_at'], start + 5400)
+        self.assertEqual(result['discharge_start_soc_pct'], 92)
+        self.assertEqual(result['discharge_end_soc_pct'], 91)
+        self.assertEqual(result['recharge_at'], start + 7500)
+        self.assertGreater(result['discharge_seconds'], 0)
+
     def test_soc_at_recorded_start_and_end_of_discharge(self):
         t = datetime(2026, 9, 22, 12).timestamp()
         rows = [dict(timestamp=t+i, soc_pct=80 if i < 450 else 25,
@@ -354,6 +413,7 @@ class BatteryCycleTests(unittest.TestCase):
         self.assertIsNone(report['full_at'])
         self.assertEqual(report['recharge_at'], start + 315)
         self.assertEqual(report['charge_end_at'], start + 915)
+        self.assertEqual(report['daily_charge_end_at'], start + 930)
 
     def test_new_discharge_after_confirmed_recharge_replaces_prior_cycle(self):
         """A new confirmed cycle is shown instead of the earlier discharge."""
