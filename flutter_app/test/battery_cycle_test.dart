@@ -13,11 +13,11 @@ void main() {
     final cycle=summarizeCycle({'date':'2026-12-07','charge_start_at':start,'daily_charge_end_at':end}, {}, DateTime(2026,12,8));
     expect(cycle.chargeEnd, '15:10');
   });
-  test('affiche le niveau mesuré à la fin de charge', () {
+  test('affiche uniquement l’heure de fin de charge, sans répéter le niveau', () {
     final end=DateTime(2026,12,21,2,30).millisecondsSinceEpoch/1000;
     for (final level in [100, 67]) {
       final cycle=summarizeCycle({'date':'2026-12-21','charge_start_at':end-300,'daily_charge_end_at':end,'daily_charge_end_soc_pct':level}, {}, DateTime(2026,12,21));
-      expect(cycle.chargeEnd, '02:30 · $level %');
+      expect(cycle.chargeEnd, '02:30');
     }
   });
   test('affiche la charge confirmée du jour pendant la recharge', () {
