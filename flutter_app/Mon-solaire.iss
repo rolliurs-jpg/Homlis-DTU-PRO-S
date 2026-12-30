@@ -2,8 +2,8 @@
 [Setup]
 AppId=MonSolaire.Windows.120
 AppName=Mon solaire
-AppVersion=0.1.20
-VersionInfoVersion=0.1.20.21
+AppVersion=0.1.22
+VersionInfoVersion=0.1.22.23
 DefaultDirName={localappdata}\Programs\Mon solaire
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
