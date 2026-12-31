@@ -14,7 +14,7 @@
   <meta property="og:title" content="Suivi solaire Hoymiles — DTU Pro-S, Zendure, Denky D4">
   <meta property="og:description" content="Suivi local du solaire : DTU Pro-S, Linky &amp; Denky D4, Shelly Pro EM et Zendure.">
   <meta property="og:url" content="https://rolliurs-jpg.github.io/Homlis-DTU-PRO-S/">
-  <meta property="og:image" content="assets/tableau-web-raspberry-20261017.png">
+  <meta property="og:image" content="https://rolliurs-jpg.github.io/Homlis-DTU-PRO-S/assets/flutter-direct.jpg">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -23,6 +23,8 @@
       <a class="brand" href="#accueil">☀ Boîte noire Hoymiles</a>
       <div class="nav-links">
         <a href="demo.html">Démo solaire</a>
+        <a href="#apercus-flutter">Captures Flutter</a>
+        <a href="#bilan-annuel">Bilan annuel</a>
         <a href="#fonctionnalites">Fonctions</a>
         <a href="#guides">Guides</a>
         <a href="#gestion">Gestion</a>
@@ -78,6 +80,30 @@
   </section>
 
   <main>
+    <section id="apercus-flutter" class="section intro">
+      <p class="eyebrow blue">MON SOLAIRE · FLUTTER</p>
+      <h2>Les vues de l’application</h2>
+      <p>Captures de l’application Flutter : vue Direct et détail du bilan batterie. Les valeurs correspondent aux relevés affichés au moment de la capture.</p>
+      <div class="flutter-gallery">
+        <figure><a href="assets/flutter-direct.jpg"><img src="assets/flutter-direct.jpg" alt="Mon solaire Flutter : vue Direct" loading="lazy"></a><figcaption>Direct</figcaption></figure>
+        <figure><a href="assets/flutter-batterie.jpg"><img src="assets/flutter-batterie.jpg" alt="Mon solaire Flutter : détail du bilan batterie" loading="lazy"></a><figcaption>Batterie · bilan</figcaption></figure>
+      </div>
+      <a class="button demo-button" href="demo.html">Explorer la démo interactive</a>
+    </section>
+
+    <section id="bilan-annuel" class="section intro">
+      <p class="eyebrow blue">MON SOLAIRE · BILAN ANNUEL</p>
+      <h2>Comprendre le gain du solaire sur l’année</h2>
+      <p>Le bilan annuel rassemble les achats EDF, la production, l’injection et les échanges de la batterie. Il affiche la période couverte par les relevés.</p>
+      <div class="cards">
+        <article class="card"><span>01</span><h3>Coût EDF actuel</h3><p>Les kWh achetés en heures pleines et creuses sont multipliés par leurs tarifs respectifs. Le coût total ajoute l’abonnement journalier multiplié par le nombre de jours de la période.</p></article>
+        <article class="card"><span>02</span><h3>Coût de référence</h3><p>Le calcul utilise les achats HP et HC et les tarifs de référence enregistrés. L’abonnement mensuel de référence est ramené à la durée indiquée. Vérifiez que les périodes comparées sont comparables.</p></article>
+        <article class="card"><span>03</span><h3>Économie estimée</h3><p>Dans le calcul de l’application, le coût de référence moins le coût EDF actuel est augmenté de la valeur de l’énergie déchargée par la batterie, à 0,20 € par kWh. Cette estimation dépend des tarifs et des relevés disponibles.</p></article>
+      </div>
+      <p>La comparaison EDF affichée séparément peut couvrir une autre période. Les économies ne constituent pas une facture et les flux de batterie dépendent des mesures disponibles.</p>
+      <a class="button demo-button" href="demo.html#annuel">Voir le bilan annuel simulé</a>
+    </section>
+
     <section id="fonctionnalites" class="section intro">
       <p class="eyebrow blue">UNE VUE FIABLE DE L’INSTALLATION</p>
       <h2>Production PV, consommation réelle et écart DDSU.</h2>
