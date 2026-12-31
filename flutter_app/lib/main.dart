@@ -1,9 +1,7 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show ValueListenable, defaultTargetPlatform;
+import 'package:flutter/foundation.dart' show ValueListenable, defaultTargetPlatform, kIsWeb;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
@@ -12,6 +10,7 @@ import 'energy_chart.dart';
 import 'battery_cycle.dart';
 import 'solar_panels.dart';
 import 'annual_summary.dart';
+import 'solar_client.dart';
 
 const bg = Color(0xff071321);
 const panel = Color(0xff101f31);
@@ -36,8 +35,11 @@ Uri? validateAddress(String input) {
       uri.userInfo.isNotEmpty || uri.hasQuery || uri.hasFragment ||
       (uri.path.isNotEmpty && uri.path != '/')) { return null; }
   if (uri.scheme == 'http') {
-    final host = uri.host.toLowerCase(), ip = InternetAddress.tryParse(host);
-    final octets = ip?.type == InternetAddressType.IPv4 ? ip!.rawAddress : null;
+    final host = uri.host.toLowerCase();
+    final parts = host.split('.');
+    final parsed = parts.map(int.tryParse).toList();
+    final octets = parsed.length == 4 && parsed.every((v) => v != null && v >= 0 && v <= 255)
+        ? parsed.cast<int>() : null;
     final privateIp = octets != null && (octets[0] == 10 || octets[0] == 127 ||
         (octets[0] == 192 && octets[1] == 168) || (octets[0] == 172 && octets[1] >= 16 && octets[1] <= 31) ||
         (octets[0] == 100 && octets[1] >= 64 && octets[1] <= 127));
@@ -88,7 +90,8 @@ String? dateAndTime(dynamic value, {String? locale}) {
 }
 
 class SolarApp extends StatelessWidget {
-  const SolarApp({super.key});
+  const SolarApp({super.key, this.demoOnly = false});
+  final bool demoOnly;
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Mon solaire', debugShowCheckedModeBanner: false,
@@ -98,53 +101,10 @@ class SolarApp extends StatelessWidget {
       appBarTheme: const AppBarTheme(backgroundColor: bg, foregroundColor: Color(0xffedf4ff), elevation: 0, titleTextStyle: TextStyle(color: Color(0xffedf4ff), fontSize: 20, fontWeight: FontWeight.w700)),
       cardTheme: CardThemeData(color: panel, margin: const EdgeInsets.symmetric(vertical: 6), elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: const BorderSide(color: line))),
 
-    ), home: const Dashboard(),
+    ), initialRoute: '/', home: Dashboard(demoOnly: demoOnly),
   );
 }
 
-class SolarClient {
-  SolarClient(this.base);
-  final Uri base;
-  Future<Json> action(String name, Map<String, dynamic> values) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
-    try {
-      final page = await client.getUrl(base.resolve('/'));
-      page.followRedirects = false;
-      final response = await page.close().timeout(const Duration(seconds: 15));
-      if (response.statusCode != 200) throw const HttpException('Impossible de préparer la commande');
-      final html = await response.transform(utf8.decoder).join();
-      final match = RegExp(r"ACTION_TOKEN='([A-Za-z0-9_-]+)'").firstMatch(html);
-      if (match == null) throw const FormatException('Jeton de commande indisponible');
-      final request = await client.postUrl(base.resolve('/api/action'));
-      request.followRedirects = false;
-      request.headers.contentType = ContentType.json;
-      request.headers.set('X-Action-Token', match.group(1)!);
-      final payload = utf8.encode(jsonEncode({'action': name, 'values': values}));
-      request.contentLength = payload.length;
-      request.add(payload);
-      final result = await request.close().timeout(const Duration(seconds: 25));
-      final body = await result.transform(utf8.decoder).join();
-      if (result.statusCode != 200) throw HttpException('Commande refusée (${result.statusCode})');
-      final data = jsonDecode(body);
-      if (data is! Map<String, dynamic>) throw const FormatException('Réponse invalide');
-      if (data['error'] != null) throw Exception(data['error']);
-      return data;
-    } finally { client.close(force: true); }
-  }
-  Future<Json> get(String endpoint, {Duration timeout = const Duration(seconds: 25)}) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
-    try {
-      final request = await client.getUrl(base.resolve(endpoint));
-      request.followRedirects = false;
-      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
-      final response = await request.close().timeout(timeout);
-      if (response.statusCode != 200) throw HttpException('Réponse ${response.statusCode}');
-      final decoded = jsonDecode(await response.transform(utf8.decoder).join().timeout(timeout));
-      if (decoded is! Map<String, dynamic>) throw const FormatException('Données invalides');
-      return decoded;
-    } finally { client.close(force: true); }
-  }
-}
 
 bool shouldFetchBattery({required bool hasData, required DateTime? updatedAt, required DateTime now, required bool silent, required bool preferCache}) {
   final age = updatedAt == null ? null : now.difference(updatedAt).inSeconds;
@@ -169,7 +129,8 @@ Future<FetchOutcome> _settle(Future<Json> future) async {
 }
 
 class Dashboard extends StatefulWidget {
-  const Dashboard({super.key});
+  const Dashboard({super.key, this.demoOnly = false});
+  final bool demoOnly;
   @override State<Dashboard> createState() => _DashboardState();
 }
 
@@ -197,8 +158,20 @@ class _DashboardState extends State<Dashboard> {
   DateTime? settingsUpdated, batteryUpdated;
   Timer? timer;
 
-  @override void initState() { super.initState(); init(); }
+  @override void initState() {
+    super.initState();
+    if (widget.demoOnly) {
+      demo = true;
+      if (Uri.base.fragment == 'annuel') { selected = 3; lastBilan = 3; }
+    }
+    init();
+  }
   Future<void> init() async {
+    if (widget.demoOnly) {
+      await refresh();
+      timer = Timer.periodic(const Duration(seconds: 15), (_) { if (mounted) refresh(silent: true); });
+      return;
+    }
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getString('dashboard_url');
     if (!mounted) return;
@@ -317,11 +290,11 @@ class _DashboardState extends State<Dashboard> {
     if (age > 90) return 'Mesure ancienne · ${stamp.toLocal().toString().substring(0, 19)}';
     return 'Mesure reçue · ${stamp.toLocal().toString().substring(11, 19)}';
   }
-  bool get isMacApp => defaultTargetPlatform == TargetPlatform.macOS;
+  bool get isMacApp => kIsWeb ? MediaQuery.sizeOf(context).width >= 700 : defaultTargetPlatform == TargetPlatform.macOS;
   @override Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('☀ Mon solaire'), actions: [
       IconButton(tooltip: 'Actualiser', onPressed: () => refresh(), icon: const Icon(Icons.refresh)),
-      PopupMenuButton<String>(onSelected: (v) { if (v == 'address') changeAddress(); if (v == 'demo') { setState(() => demo = true); refresh(); } }, itemBuilder: (_) => [
+      if (!widget.demoOnly) PopupMenuButton<String>(onSelected: (v) { if (v == 'address') changeAddress(); if (v == 'demo') { setState(() => demo = true); refresh(); } }, itemBuilder: (_) => [
         if (!isMacApp) const PopupMenuItem(enabled: false, child: Text('Version mobile 0.1.19')),
         const PopupMenuItem(value: 'address', child: Text('Adresse du Raspberry')),
         const PopupMenuItem(value: 'demo', child: Text('Mode démonstration')),
@@ -462,6 +435,13 @@ class _DashboardState extends State<Dashboard> {
       if (shortDate(r['import_from']) != null) info('Achats EDF depuis le ${shortDate(r['import_from'])}${dateAndTime(r['import_observed_at']) != null ? ' · dernier index ${dateAndTime(r['import_observed_at'])}' : ''}.'),
       box('EDF · achats et coût', [row('Achat EDF total · HP + HC',number(summary.importKwh,'kWh',decimals:2),color:gold),row('Achat heures pleines',number(r['hp_kwh'],'kWh',decimals:2)),row('Achat heures creuses',number(r['hc_kwh'],'kWh',decimals:2)),row('Coût énergie · hors abonnement',number(summary.energyCost,'€',decimals:2)),row('Abonnement sur la période',number(summary.subscription,'€',decimals:2)),row('Coût EDF global · abonnement inclus',number(summary.totalCost,'€',decimals:2),color:gold)]),
       box('Solaire · production et économies', [row('Production solaire',number(r['production_kwh'],'kWh',decimals:2)),row('Injection EDF',number(r['export_kwh'],'kWh',decimals:2)),row('Charge batterie',number(r['battery_charge_kwh'],'kWh',decimals:2)),row('Décharge batterie',number(r['battery_discharge_kwh'],'kWh',decimals:2)),row('Économie batterie · 0,20 €/kWh',number(summary.batterySaving,'€',decimals:2))]),
+      if (summary.solarSaving != null) box('Gain estimé solaire et batterie', [
+        row('Coût de référence',number(summary.referenceCost,'€',decimals:2)),
+        row('Coût EDF actuel',number(summary.totalCost,'€',decimals:2)),
+        row('Valeur de la décharge batterie',number(summary.batterySaving,'€',decimals:2)),
+        row('Gain estimé',number(summary.solarSaving,'€',decimals:2),color:green),
+        details('Le coût de référence comprend les achats HP et HC aux tarifs de référence et la part de l’abonnement sur la période. Le coût actuel comprend les achats aux tarifs actuels et l’abonnement journalier. Le calcul ajoute la décharge batterie valorisée à 0,20 € par kWh. Vérifiez que les périodes sont comparables.'),
+      ]),
       box('Comparaison EDF', [
         if (comparisonDate != null && comparisonYear is int) ...[
           info('Du 1er janvier au $comparisonDate, comparé à la même période en $comparisonYear.'),
@@ -715,3 +695,4 @@ Json demoStatus()=>{'raspberry_temperature_c':42.1,'current':{'timestamp':DateTi
 Json demoReport()=>{'from_time':DateTime(DateTime.now().year,DateTime.now().month,1).toIso8601String(),'to_time':DateTime.now().toIso8601String(),'production_kwh':8.2,'production_complete':true,'consumption_kwh':6.1,'export_kwh':1.2,'battery_charge_kwh':2.3,'battery_discharge_kwh':1.1,'energy_cost':0.98,'total_cost':1.48,'subscription':0.5,'local_energy_kwh':4.9,'billing':{'hp_kwh':2.1,'hc_kwh':1.0,'import_kwh':3.1},'tariffs':{'hp_eur_kwh':0.25,'hc_eur_kwh':0.20,'abonnement_journalier_eur':0.5},'annual_real_readings':{'start':'2026-01-01','hp_kwh':350,'hc_kwh':120,'production_kwh':780,'export_kwh':120,'battery_charge_kwh':200,'battery_discharge_kwh':170,'edf_comparison':{'through':'2026-03-15','reference_year':2025,'cost_reduction_eur':25,'energy_reduction_kwh':100,'estimated_periods':['2025-01']},'reference_2025':{'hp_kwh':1200,'hc_kwh':400,'hp_eur_kwh':0.25,'hc_eur_kwh':0.20,'subscription_start':'2025-01-01','end':'2025-12-31','subscription_monthly_eur':12}}};
 Json demoBattery()=>{'days':[{'date':DateTime.now().toIso8601String().substring(0,10),'ongoing':true,'display':['Exemple','—','—','19:30','19:32','3 h 20','—']}]};
 Json demoSettings()=>{for(final key in ['tp_link','tongou_relay','linky','shelly','shelly2','battery']) key:{'enabled':true},'wireless_interfaces':[{'interface':'wlan2','name':'Alfa · Wi-Fi cabanon','connected':true}],'esp_devices':[{'id':'proxy','name':'ESP32 · proxy Bluetooth','enabled':true,'connected':true,'checked_at':DateTime.now().millisecondsSinceEpoch/1000},{'id':'router','name':'ESP32 · routeur cabanon','enabled':true,'connected':true,'checked_at':DateTime.now().millisecondsSinceEpoch/1000}]};
+
